@@ -1,0 +1,4759 @@
+NGTICKET
+Contrat d'interfaces
+Front-office
+Site acheteur — routes, paramètres et corps JSON.
+Version du contrat : 30 octobre 2026. Source : API Spring Boot /api/v1, groupes OpenAPI front-office, back-office et contrôleurs.
+Conventions
+Préfixe de toutes les routes : /api/v1. Les identifiants sont des UUID. Les dates sont au format AAAA-MM-JJ, les heures HH:mm:ss, les date-heures en ISO-8601 sans fuseau (heure locale du lieu, Africa/Abidjan). Les montants sont des nombres décimaux en FCFA.
+Authentification : en-tête Authorization: Bearer <token>, sauf routes marquées publiques. Le jeton d'accès se renouvelle via POST /api/v1/auth/refresh avec le refreshToken. L'API est sans session serveur (STATELESS).
+En-tête optionnel du parcours anonyme : X-Session-Key. Il identifie le panier avant connexion.
+Erreur JSON, quel que soit le code HTTP :{  "status": "error",  "error": { "code": 422, "message": "...", "details": {}, "trace_id": "..." }}400 validation (details = champ → message). 401 identifiants ou jeton absent. 403 accès refusé. 404 ressource introuvable. 409 doublon, ou stock déjà pris (details.equivalents = sièges de repli). 422 règle métier. 429 trop de requêtes. 500 message générique.
+Pagination, quand elle est indiquée : query page (défaut 0), size, sort (ex. createdAt,desc). Réponse : content, page, size, totalElements, totalPages.
+Vue d'ensemble
+Ce contrat décrit l'API consommée par le site acheteur. Le spectacle (concert, festival, conférence) et le sport (match d'une compétition) sont deux offres distinctes, vendues par le même parcours : catalogue, panier, commande, paiement, billet.
+Parcours nominal1. Le visiteur consulte le catalogue et le hero, sans compte.2. Il ouvre ou reprend un panier (anonyme avec X-Session-Key, ou rattaché au compte).3. Il ajoute des lignes. Chaque ligne réserve le stock (hold). Tribune numérotée : un siegeId, quantité 1. Jauge libre : une quantité, sans siège. Le porteur (MOI ou TIERS, nom et téléphone) est obligatoire avant le paiement.4. À la connexion, le panier anonyme est fusionné dans le compte.5. Le checkout fige le panier et crée une commande EN_ATTENTE. Il exige un compte.6. L'initiation du paiement ouvre une session NGSER et renvoie l'URL de paiement. La confirmation vient de la notification passerelle, ou d'un rafraîchissement. La commande passe PAYEE et les billets sont émis.7. L'acheteur consulte ses billets, affiche le QR, télécharge le PDF, ou transfère un billet.
+1. Authentification et compte
+Processus
+Inscription client : POST /auth/register avec téléphone, indicatif, mot de passe et acceptation des CGV. Le compte reste inactif (otpRequired = true) jusqu'à POST /auth/otp/verify avec le motif ACTIVATION_COMPTE. La connexion ensuite renvoie token et refreshToken. Un compte non activé reçoit 422.
+Connexion : e-mail ou téléphone, plus le mot de passe. Si un panier anonyme existe, passer sessionKey pour le fusionner. Mot de passe oublié : demander un OTP, le vérifier, puis POST /auth/reset-password.
+Le compte connecté se lit et se met à jour via /compte/moi. Le changement de téléphone demande un OTP puis une confirmation. POST /users/clients est l'autre point d'entrée public de création de compte client.
+Interfaces
+Index des routes de ce module
+Méthode
+Route
+Rôle
+POST
+/api/v1/auth/login
+Connexion
+POST
+/api/v1/auth/logout
+Révoquer la session
+GET
+/api/v1/auth/me
+Utilisateur courant
+POST
+/api/v1/auth/otp
+Demander un OTP
+POST
+/api/v1/auth/otp/verify
+Vérifier un OTP
+POST
+/api/v1/auth/refresh
+Renouveler l'access token
+POST
+/api/v1/auth/register
+Inscription client
+POST
+/api/v1/auth/reset-password
+Réinitialiser le mot de passe après OTP
+GET
+/api/v1/auth/verify
+Vérifier l'access token
+GET
+/api/v1/compte/moi
+Mon profil
+PUT
+/api/v1/compte/moi
+Mettre à jour mon profil
+PUT
+/api/v1/compte/moi
+Mettre à jour mon profil (multipart + photo)
+PUT
+/api/v1/compte/moi/telephone
+Confirmer le nouveau téléphone
+POST
+/api/v1/compte/moi/telephone/otp
+Demander un OTP pour changer de téléphone
+POST
+/api/v1/users/clients
+Inscription publique
+POST  /api/v1/auth/login
+Connexion
+Succès HTTP : 200 · Accès : Public (pas de JWT) · Content-Type : application/json
+Corps JSON — LoginPayload
+Connexion par email ou téléphone + mot de passe
+Champ
+Type
+Obligatoire
+Description
+login
+string
+non
+Email ou téléphone (alternative à email / phone)
+email
+string
+non
+Email — toujours accepté pour compatibilité
+phone
+string
+non
+Téléphone, ex. +2250707070707 ou 0707070707
+password
+string
+oui
+notificationToken
+string
+non
+sessionKey
+string
+non
+Clé du panier anonyme à fusionner après connexion
+Réponse — objet AuthResponse
+Champ
+Type
+Obligatoire
+Description
+token
+string
+non
+refreshToken
+string
+non
+mfaRequired
+booléen
+non
+otpRequired
+booléen
+non
+true après inscription client : le compte n'est actif qu'après POST /auth/otp/verify (ACTIVATION_COMPTE)
+POST  /api/v1/auth/logout
+Révoquer la session
+Succès HTTP : 200 · Accès : JWT obligatoire — en-tête Authorization: Bearer <token>
+Réponse : string.
+GET  /api/v1/auth/me
+Utilisateur courant
+Succès HTTP : 200 · Accès : JWT obligatoire — en-tête Authorization: Bearer <token>
+Réponse — objet UserResponse
+Champ
+Type
+Obligatoire
+Description
+id
+uuid
+non
+email
+string
+non
+phone
+string
+non
+indicatif
+string
+non
+firstLogin
+booléen
+non
+mfaEnabled
+booléen
+non
+status
+booléen
+non
+deleted
+booléen
+non
+profil
+objet ProfilResponse
+non
+profil.id
+uuid
+non
+profil.label
+string
+non
+profil.code
+string
+non
+profil.description
+string
+non
+profil.status
+booléen
+non
+profil.deleted
+booléen
+non
+profil.createdAt
+date-heure ISO-8601
+non
+profil.updatedAt
+date-heure ISO-8601
+non
+info
+objet UserInfoResponse
+non
+info.id
+uuid
+non
+info.firstname
+string
+non
+info.lastname
+string
+non
+info.bio
+string
+non
+info.location
+string
+non
+info.birthdate
+date AAAA-MM-JJ
+non
+info.profilePicture
+string
+non
+info.createdAt
+date-heure ISO-8601
+non
+info.updatedAt
+date-heure ISO-8601
+non
+createdAt
+date-heure ISO-8601
+non
+updatedAt
+date-heure ISO-8601
+non
+POST  /api/v1/auth/otp
+Demander un OTP
+Succès HTTP : 200 · Accès : Public (pas de JWT) · Content-Type : application/json
+Corps JSON — RequestOtpForm
+Demande d'envoi d'un OTP (email ou téléphone)
+Champ
+Type
+Obligatoire
+Description
+login
+string
+non
+Email ou téléphone (alternative à email / phone)
+email
+string
+non
+Email — toujours accepté pour compatibilité
+phone
+string
+non
+Téléphone, ex. +2250759215725 ou 0759215725
+purpose
+enum AUTHENTIFICATION | REINITIALISATION_MOT_PASSE | ACTIVATION_COMPTE | CHANGEMENT_TELEPHONE
+oui
+Réponse : string.
+POST  /api/v1/auth/otp/verify
+Vérifier un OTP
+Succès HTTP : 200 · Accès : Public (pas de JWT) · Content-Type : application/json
+Corps JSON — VerifyOtpForm
+Vérification d'un code OTP (email ou téléphone)
+Champ
+Type
+Obligatoire
+Description
+login
+string
+non
+Email ou téléphone (alternative à email / phone)
+email
+string
+non
+Email — toujours accepté pour compatibilité
+phone
+string
+non
+Téléphone, ex. +2250759215725 ou 0759215725
+code
+string
+oui
+purpose
+enum AUTHENTIFICATION | REINITIALISATION_MOT_PASSE | ACTIVATION_COMPTE | CHANGEMENT_TELEPHONE
+oui
+sessionKey
+string
+non
+Clé du panier anonyme à fusionner après MFA
+Réponse — objet AuthResponse
+Champ
+Type
+Obligatoire
+Description
+token
+string
+non
+refreshToken
+string
+non
+mfaRequired
+booléen
+non
+otpRequired
+booléen
+non
+true après inscription client : le compte n'est actif qu'après POST /auth/otp/verify (ACTIVATION_COMPTE)
+POST  /api/v1/auth/refresh
+Renouveler l'access token
+Succès HTTP : 200 · Accès : Public (pas de JWT) · Content-Type : application/json
+Corps JSON — RefreshTokenRequest
+Renouvellement via refresh token
+Champ
+Type
+Obligatoire
+Description
+token
+string
+oui
+Réponse — objet AuthResponse
+Champ
+Type
+Obligatoire
+Description
+token
+string
+non
+refreshToken
+string
+non
+mfaRequired
+booléen
+non
+otpRequired
+booléen
+non
+true après inscription client : le compte n'est actif qu'après POST /auth/otp/verify (ACTIVATION_COMPTE)
+POST  /api/v1/auth/register
+Inscription client
+Téléphone + mot de passe + CGV. Compte CLIENT inactif jusqu'à POST /otp/verify (ACTIVATION_COMPTE).
+Succès HTTP : 201 · Accès : Public (pas de JWT) · Content-Type : application/json
+Corps JSON — CreateUser
+Création d'un utilisateur. Client : téléphone + mot de passe + CGV, e-mail facultatif. Staff : e-mail obligatoire, mot de passe optionnel.
+Champ
+Type
+Obligatoire
+Description
+email
+string
+non
+Obligatoire pour un agent. Facultatif pour un client (identifiant CDC = téléphone).
+phone
+string
+oui
+indicatif
+string
+oui
+password
+string
+non
+Optionnel si c'est pour la création d'un agent sinon obligatoire. Si absent, un mot de passe temporaire est généré et envoyé par e-mail.
+confirmPassword
+string
+non
+Requis seulement si password est fourni.
+firstName
+string
+non
+lastName
+string
+non
+acceptCgv
+booléen
+non
+Acceptation des CGV — obligatoire pour l'inscription client.
+profilId
+uuid
+non
+Réponse — objet AuthResponse
+Champ
+Type
+Obligatoire
+Description
+token
+string
+non
+refreshToken
+string
+non
+mfaRequired
+booléen
+non
+otpRequired
+booléen
+non
+true après inscription client : le compte n'est actif qu'après POST /auth/otp/verify (ACTIVATION_COMPTE)
+POST  /api/v1/auth/reset-password
+Réinitialiser le mot de passe après OTP
+Succès HTTP : 200 · Accès : Public (pas de JWT) · Content-Type : application/json
+Corps JSON — ResetPassword
+Nouveau mot de passe
+Champ
+Type
+Obligatoire
+Description
+password
+string
+non
+Nouveau mot de passe
+passwordConfirm
+string
+oui
+Confirmation du nouveau mot de passe
+login
+string
+non
+Email ou téléphone (alternative à email / phone)
+email
+string
+non
+phone
+string
+non
+Téléphone, ex. +2250759215725 ou 0759215725
+code
+string
+oui
+Code OTP vérifié via POST /otp/verify
+Réponse : string.
+GET  /api/v1/auth/verify
+Vérifier l'access token
+Succès HTTP : 200 · Accès : JWT obligatoire — en-tête Authorization: Bearer <token>
+Réponse : booléen.
+GET  /api/v1/compte/moi
+Mon profil
+Fiche civile + e-mail + téléphone du JWT courant.
+Succès HTTP : 200 · Accès : JWT obligatoire — en-tête Authorization: Bearer <token>
+Réponse — objet UserResponse
+Champ
+Type
+Obligatoire
+Description
+id
+uuid
+non
+email
+string
+non
+phone
+string
+non
+indicatif
+string
+non
+firstLogin
+booléen
+non
+mfaEnabled
+booléen
+non
+status
+booléen
+non
+deleted
+booléen
+non
+profil
+objet ProfilResponse
+non
+profil.id
+uuid
+non
+profil.label
+string
+non
+profil.code
+string
+non
+profil.description
+string
+non
+profil.status
+booléen
+non
+profil.deleted
+booléen
+non
+profil.createdAt
+date-heure ISO-8601
+non
+profil.updatedAt
+date-heure ISO-8601
+non
+info
+objet UserInfoResponse
+non
+info.id
+uuid
+non
+info.firstname
+string
+non
+info.lastname
+string
+non
+info.bio
+string
+non
+info.location
+string
+non
+info.birthdate
+date AAAA-MM-JJ
+non
+info.profilePicture
+string
+non
+info.createdAt
+date-heure ISO-8601
+non
+info.updatedAt
+date-heure ISO-8601
+non
+createdAt
+date-heure ISO-8601
+non
+updatedAt
+date-heure ISO-8601
+non
+PUT  /api/v1/compte/moi
+Mettre à jour mon profil
+E-mail et fiche civile. Le téléphone exige POST /moi/telephone/otp puis PUT /moi/telephone.
+Succès HTTP : 200 · Accès : JWT obligatoire — en-tête Authorization: Bearer <token> · Content-Type : application/json
+Corps JSON — MettreAJourProfilDto
+Mise à jour du profil (sans téléphone)
+Champ
+Type
+Obligatoire
+Description
+email
+string
+non
+Nouvel e-mail (unicité vérifiée)
+firstname
+string
+non
+lastname
+string
+non
+bio
+string
+non
+location
+string
+non
+birthdate
+date AAAA-MM-JJ
+non
+Réponse — objet UserResponse
+Champ
+Type
+Obligatoire
+Description
+id
+uuid
+non
+email
+string
+non
+phone
+string
+non
+indicatif
+string
+non
+firstLogin
+booléen
+non
+mfaEnabled
+booléen
+non
+status
+booléen
+non
+deleted
+booléen
+non
+profil
+objet ProfilResponse
+non
+profil.id
+uuid
+non
+profil.label
+string
+non
+profil.code
+string
+non
+profil.description
+string
+non
+profil.status
+booléen
+non
+profil.deleted
+booléen
+non
+profil.createdAt
+date-heure ISO-8601
+non
+profil.updatedAt
+date-heure ISO-8601
+non
+info
+objet UserInfoResponse
+non
+info.id
+uuid
+non
+info.firstname
+string
+non
+info.lastname
+string
+non
+info.bio
+string
+non
+info.location
+string
+non
+info.birthdate
+date AAAA-MM-JJ
+non
+info.profilePicture
+string
+non
+info.createdAt
+date-heure ISO-8601
+non
+info.updatedAt
+date-heure ISO-8601
+non
+createdAt
+date-heure ISO-8601
+non
+updatedAt
+date-heure ISO-8601
+non
+PUT  /api/v1/compte/moi
+Mettre à jour mon profil (multipart + photo)
+Succès HTTP : 200 · Accès : JWT obligatoire — en-tête Authorization: Bearer <token> · Content-Type : multipart/form-data
+Parties multipart
+Partie
+Type
+Obligatoire
+data
+objet MettreAJourProfilDto
+non
+profilePicture
+fichier
+non
+Champs JSON de la partie « data » (MettreAJourProfilDto)
+Champ
+Type
+Obligatoire
+Description
+email
+string
+non
+Nouvel e-mail (unicité vérifiée)
+firstname
+string
+non
+lastname
+string
+non
+bio
+string
+non
+location
+string
+non
+birthdate
+date AAAA-MM-JJ
+non
+Réponse — objet UserResponse
+Champ
+Type
+Obligatoire
+Description
+id
+uuid
+non
+email
+string
+non
+phone
+string
+non
+indicatif
+string
+non
+firstLogin
+booléen
+non
+mfaEnabled
+booléen
+non
+status
+booléen
+non
+deleted
+booléen
+non
+profil
+objet ProfilResponse
+non
+profil.id
+uuid
+non
+profil.label
+string
+non
+profil.code
+string
+non
+profil.description
+string
+non
+profil.status
+booléen
+non
+profil.deleted
+booléen
+non
+profil.createdAt
+date-heure ISO-8601
+non
+profil.updatedAt
+date-heure ISO-8601
+non
+info
+objet UserInfoResponse
+non
+info.id
+uuid
+non
+info.firstname
+string
+non
+info.lastname
+string
+non
+info.bio
+string
+non
+info.location
+string
+non
+info.birthdate
+date AAAA-MM-JJ
+non
+info.profilePicture
+string
+non
+info.createdAt
+date-heure ISO-8601
+non
+info.updatedAt
+date-heure ISO-8601
+non
+createdAt
+date-heure ISO-8601
+non
+updatedAt
+date-heure ISO-8601
+non
+PUT  /api/v1/compte/moi/telephone
+Confirmer le nouveau téléphone
+Vérifie l'OTP du téléphone actuel puis remplace le numéro du compte.
+Succès HTTP : 200 · Accès : JWT obligatoire — en-tête Authorization: Bearer <token> · Content-Type : application/json
+Corps JSON — ChangerTelephoneDto
+Confirmation du changement de téléphone
+Champ
+Type
+Obligatoire
+Description
+nouveauTelephone
+string
+oui
+indicatif
+string
+oui
+code
+string
+oui
+Code OTP reçu sur le téléphone actuel
+Réponse — objet UserResponse
+Champ
+Type
+Obligatoire
+Description
+id
+uuid
+non
+email
+string
+non
+phone
+string
+non
+indicatif
+string
+non
+firstLogin
+booléen
+non
+mfaEnabled
+booléen
+non
+status
+booléen
+non
+deleted
+booléen
+non
+profil
+objet ProfilResponse
+non
+profil.id
+uuid
+non
+profil.label
+string
+non
+profil.code
+string
+non
+profil.description
+string
+non
+profil.status
+booléen
+non
+profil.deleted
+booléen
+non
+profil.createdAt
+date-heure ISO-8601
+non
+profil.updatedAt
+date-heure ISO-8601
+non
+info
+objet UserInfoResponse
+non
+info.id
+uuid
+non
+info.firstname
+string
+non
+info.lastname
+string
+non
+info.bio
+string
+non
+info.location
+string
+non
+info.birthdate
+date AAAA-MM-JJ
+non
+info.profilePicture
+string
+non
+info.createdAt
+date-heure ISO-8601
+non
+info.updatedAt
+date-heure ISO-8601
+non
+createdAt
+date-heure ISO-8601
+non
+updatedAt
+date-heure ISO-8601
+non
+POST  /api/v1/compte/moi/telephone/otp
+Demander un OTP pour changer de téléphone
+Le code est envoyé par SMS sur le numéro actuel. Le nouveau numéro est mémorisé 15 min.
+Succès HTTP : 200 · Accès : JWT obligatoire — en-tête Authorization: Bearer <token> · Content-Type : application/json
+Corps JSON — DemanderChangementTelephoneDto
+Nouveau numéro à confirmer par OTP sur le téléphone actuel
+Champ
+Type
+Obligatoire
+Description
+nouveauTelephone
+string
+oui
+indicatif
+string
+oui
+Réponse — objet
+Corps décrit par le type java.util.Map<String,String>.
+POST  /api/v1/users/clients
+Inscription publique
+Alias de POST /auth/register. Téléphone, mot de passe, prénom, nom et CGV obligatoires. Compte inactif jusqu'à OTP ACTIVATION_COMPTE.
+Succès HTTP : 201 · Accès : Public (pas de JWT) · Content-Type : application/json
+Corps JSON — CreateUser
+Création d'un utilisateur. Client : téléphone + mot de passe + CGV, e-mail facultatif. Staff : e-mail obligatoire, mot de passe optionnel.
+Champ
+Type
+Obligatoire
+Description
+email
+string
+non
+Obligatoire pour un agent. Facultatif pour un client (identifiant CDC = téléphone).
+phone
+string
+oui
+indicatif
+string
+oui
+password
+string
+non
+Optionnel si c'est pour la création d'un agent sinon obligatoire. Si absent, un mot de passe temporaire est généré et envoyé par e-mail.
+confirmPassword
+string
+non
+Requis seulement si password est fourni.
+firstName
+string
+non
+lastName
+string
+non
+acceptCgv
+booléen
+non
+Acceptation des CGV — obligatoire pour l'inscription client.
+profilId
+uuid
+non
+Réponse — objet AuthResponse
+Champ
+Type
+Obligatoire
+Description
+token
+string
+non
+refreshToken
+string
+non
+mfaRequired
+booléen
+non
+otpRequired
+booléen
+non
+true après inscription client : le compte n'est actif qu'après POST /auth/otp/verify (ACTIVATION_COMPTE)
+2. Catalogue
+Processus
+GET /catalogue accepte des filtres en query : type (EVENEMENT ou MATCH), texte, ville, catégorie (CONCERT, SPECTACLE, CONFERENCE, FESTIVAL ou SPORT), période, fourchette de prix, phare. La fiche détail ajoute les disponibilités agrégées. Les tarifs publics exposent prix, quota et restant.
+GET /catalogue/hero renvoie au plus les mises en avant validées, de niveau PHARE ou A_LA_UNE, dont l'offre est EN_VENTE. Les POST impression, clic-hero et clic-cta comptent les statistiques : ils exigent un JWT, contrairement à la lecture du catalogue.
+Seules les offres publiées (en vente) apparaissent. Le hero et la recherche sont en cache jusqu'à la prochaine publication.
+Interfaces
+Index des routes de ce module
+Méthode
+Route
+Rôle
+GET
+/api/v1/catalogue
+Recherche unifiée (période, ville, catégorie, prix)
+GET
+/api/v1/catalogue/evenements/{id}
+Détail d'un événement publié + disponibilités agrégées
+GET
+/api/v1/catalogue/evenements/{id}/tarifs
+Tarifs et quotas publics d'un événement publié
+GET
+/api/v1/catalogue/hero
+Carousel hero — hors Standard, plafond 5, tri niveau / ordre / date la plus proche, bannière de repli
+POST
+/api/v1/catalogue/hero/{phareId}/clic-cta
+Statistique — clic sur le CTA hero
+POST
+/api/v1/catalogue/hero/{phareId}/clic-hero
+Statistique — clic sur la tuile hero
+POST
+/api/v1/catalogue/hero/{phareId}/impression
+Statistique — impression d'une tuile hero
+GET
+/api/v1/catalogue/matchs/{id}
+Détail d'un match publié + disponibilités agrégées
+GET
+/api/v1/catalogue/matchs/{id}/tarifs
+Tarifs et quotas publics d'un match publié
+GET  /api/v1/catalogue
+Recherche unifiée (période, ville, catégorie, prix)
+Succès HTTP : 200 · Accès : Public (pas de JWT)
+Paramètres
+Emplacement
+Nom
+Type
+Obligatoire
+query
+type
+enum EVENEMENT | MATCH
+non
+query
+q
+string
+non
+query
+ville
+string
+non
+query
+categorie
+string
+non
+query
+debut
+date AAAA-MM-JJ
+non
+query
+fin
+date AAAA-MM-JJ
+non
+query
+prixMin
+nombre
+non
+query
+prixMax
+nombre
+non
+query
+phare
+booléen
+non
+Réponse — liste de objet CatalogueItemResponse
+Champ
+Type
+Obligatoire
+Description
+type
+enum EVENEMENT | MATCH
+non
+id
+uuid
+non
+code
+string
+non
+titre
+string
+non
+visuelPath
+string
+non
+categorie
+string
+non
+statut
+string
+non
+date
+date AAAA-MM-JJ
+non
+heure
+heure HH:mm:ss
+non
+lieuId
+uuid
+non
+lieuLabel
+string
+non
+ville
+string
+non
+phare
+booléen
+non
+phareNiveau
+enum STANDARD | A_LA_UNE
+non
+phareBadge
+string
+non
+prixMin
+nombre
+non
+prixMax
+nombre
+non
+GET  /api/v1/catalogue/evenements/{id}
+Détail d'un événement publié + disponibilités agrégées
+Succès HTTP : 200 · Accès : Public (pas de JWT)
+Paramètres
+Emplacement
+Nom
+Type
+Obligatoire
+chemin
+id
+uuid
+oui
+Réponse — objet CatalogueDetailResponse
+Champ
+Type
+Obligatoire
+Description
+type
+enum EVENEMENT | MATCH
+non
+evenement
+objet EvenementResponse
+non
+evenement.id
+uuid
+non
+evenement.titre
+string
+non
+evenement.code
+string
+non
+evenement.visualPath
+string
+non
+evenement.categorie
+enum CONCERT | SPECTACLE | CONFERENCE | FESTIVAL
+non
+evenement.description
+string
+non
+evenement.date
+date AAAA-MM-JJ
+non
+evenement.heure
+heure HH:mm:ss
+non
+evenement.dateFin
+date AAAA-MM-JJ
+non
+evenement.heureFin
+heure HH:mm:ss
+non
+evenement.heureOuverture
+heure HH:mm:ss
+non
+evenement.jauge
+entier
+non
+evenement.maxParCompte
+entier
+non
+evenement.phare
+booléen
+non
+evenement.lieuId
+uuid
+non
+evenement.lieuLabel
+string
+non
+evenement.artistes
+liste de objet ArtisteResponse
+non
+evenement.artistes[].id
+uuid
+non
+evenement.artistes[].nom
+string
+non
+evenement.artistes[].code
+string
+non
+evenement.artistes[].type
+enum SOLO | GROUPE | DJ | ORCHESTRE | AUTRE
+non
+evenement.artistes[].visualPath
+string
+non
+evenement.artistes[].bio
+string
+non
+evenement.artistes[].status
+booléen
+non
+evenement.artistes[].deleted
+booléen
+non
+evenement.artistes[].createdAt
+date-heure ISO-8601
+non
+evenement.artistes[].updatedAt
+date-heure ISO-8601
+non
+evenement.statut
+enum PROGRAMME | EN_VENTE | COMPLET | REPORTE | ANNULE | JOUE
+non
+evenement.deleted
+booléen
+non
+evenement.createdAt
+date-heure ISO-8601
+non
+evenement.updatedAt
+date-heure ISO-8601
+non
+match
+objet MatchResponse
+non
+match.id
+uuid
+non
+match.code
+string
+non
+match.competitionId
+uuid
+non
+match.competitionNom
+string
+non
+match.equipeDomicileId
+uuid
+non
+match.equipeDomicileNom
+string
+non
+match.equipeExterieurId
+uuid
+non
+match.equipeExterieurNom
+string
+non
+match.journee
+entier
+non
+match.tour
+string
+non
+match.date
+date AAAA-MM-JJ
+non
+match.heure
+heure HH:mm:ss
+non
+match.heureOuverture
+heure HH:mm:ss
+non
+match.stadeId
+uuid
+non
+match.stadeLabel
+string
+non
+match.statut
+enum PROGRAMME | EN_VENTE | COMPLET | REPORTE | ANNULE | JOUE
+non
+match.scoreDomicile
+entier
+non
+match.scoreExterieur
+entier
+non
+match.jauge
+entier
+non
+match.maxParCompte
+entier
+non
+match.phare
+booléen
+non
+match.deleted
+booléen
+non
+match.createdAt
+date-heure ISO-8601
+non
+match.updatedAt
+date-heure ISO-8601
+non
+prixMin
+nombre
+non
+prixMax
+nombre
+non
+disponibilites
+objet DisponibiliteAgregeeResponse
+non
+disponibilites.jauge
+entier
+non
+disponibilites.quotaTotal
+entier
+non
+disponibilites.vendus
+entier
+non
+disponibilites.holds
+entier
+non
+disponibilites.restants
+entier
+non
+disponibilites.categories
+liste de objet DisponibiliteCategorieResponse
+non
+disponibilites.categories[].categorieId
+uuid
+non
+disponibilites.categories[].label
+string
+non
+disponibilites.categories[].code
+string
+non
+disponibilites.categories[].typeTarif
+enum PLEIN_TARIF | REDUIT | INVITATION
+non
+disponibilites.categories[].prix
+nombre
+non
+disponibilites.categories[].zoneId
+uuid
+non
+disponibilites.categories[].zoneLabel
+string
+non
+disponibilites.categories[].occupation
+enum NUMEROTE | LIBRE
+non
+disponibilites.categories[].quota
+entier
+non
+disponibilites.categories[].vendus
+entier
+non
+disponibilites.categories[].holds
+entier
+non
+disponibilites.categories[].restants
+entier
+non
+GET  /api/v1/catalogue/evenements/{id}/tarifs
+Tarifs et quotas publics d'un événement publié
+Succès HTTP : 200 · Accès : Public (pas de JWT)
+Paramètres
+Emplacement
+Nom
+Type
+Obligatoire
+chemin
+id
+uuid
+oui
+Réponse — liste de objet CategorieBilletResponse
+Champ
+Type
+Obligatoire
+Description
+id
+uuid
+non
+label
+string
+non
+code
+string
+non
+evenementId
+uuid
+non
+matchId
+uuid
+non
+zoneId
+uuid
+non
+zoneLabel
+string
+non
+occupation
+enum NUMEROTE | LIBRE
+non
+prix
+nombre
+non
+type
+enum PLEIN_TARIF | REDUIT | INVITATION
+non
+maxParCompte
+entier
+non
+quotaId
+uuid
+non
+quota
+entier
+non
+vendus
+entier
+non
+holds
+entier
+non
+restants
+entier
+non
+status
+booléen
+non
+deleted
+booléen
+non
+createdAt
+date-heure ISO-8601
+non
+updatedAt
+date-heure ISO-8601
+non
+GET  /api/v1/catalogue/hero
+Carousel hero — hors Standard, plafond 5, tri niveau / ordre / date la plus proche, bannière de repli
+Succès HTTP : 200 · Accès : Public (pas de JWT)
+Paramètres
+Emplacement
+Nom
+Type
+Obligatoire
+query
+limit
+entier
+non
+Réponse — liste de objet PhareHeroItemResponse
+Champ
+Type
+Obligatoire
+Description
+phareId
+uuid
+non
+type
+enum EVENEMENT | MATCH
+non
+offreId
+uuid
+non
+code
+string
+non
+titre
+string
+non
+niveau
+enum STANDARD | A_LA_UNE
+non
+badge
+string
+non
+ordreAffichage
+entier
+non
+heroTitre
+string
+non
+heroAccroche
+string
+non
+heroVisuelPath
+string
+non
+heroCtaLabel
+string
+non
+heroCtaUrl
+string
+non
+date
+date AAAA-MM-JJ
+non
+heure
+heure HH:mm:ss
+non
+ville
+string
+non
+lieuLabel
+string
+non
+repli
+booléen
+non
+POST  /api/v1/catalogue/hero/{phareId}/clic-cta
+Statistique — clic sur le CTA hero
+Succès HTTP : 200 · Accès : JWT obligatoire — en-tête Authorization: Bearer <token>
+Paramètres
+Emplacement
+Nom
+Type
+Obligatoire
+chemin
+phareId
+uuid
+oui
+Réponse : pas de corps.
+POST  /api/v1/catalogue/hero/{phareId}/clic-hero
+Statistique — clic sur la tuile hero
+Succès HTTP : 200 · Accès : JWT obligatoire — en-tête Authorization: Bearer <token>
+Paramètres
+Emplacement
+Nom
+Type
+Obligatoire
+chemin
+phareId
+uuid
+oui
+Réponse : pas de corps.
+POST  /api/v1/catalogue/hero/{phareId}/impression
+Statistique — impression d'une tuile hero
+Succès HTTP : 200 · Accès : JWT obligatoire — en-tête Authorization: Bearer <token>
+Paramètres
+Emplacement
+Nom
+Type
+Obligatoire
+chemin
+phareId
+uuid
+oui
+Réponse : pas de corps.
+GET  /api/v1/catalogue/matchs/{id}
+Détail d'un match publié + disponibilités agrégées
+Succès HTTP : 200 · Accès : Public (pas de JWT)
+Paramètres
+Emplacement
+Nom
+Type
+Obligatoire
+chemin
+id
+uuid
+oui
+Réponse — objet CatalogueDetailResponse
+Champ
+Type
+Obligatoire
+Description
+type
+enum EVENEMENT | MATCH
+non
+evenement
+objet EvenementResponse
+non
+evenement.id
+uuid
+non
+evenement.titre
+string
+non
+evenement.code
+string
+non
+evenement.visualPath
+string
+non
+evenement.categorie
+enum CONCERT | SPECTACLE | CONFERENCE | FESTIVAL
+non
+evenement.description
+string
+non
+evenement.date
+date AAAA-MM-JJ
+non
+evenement.heure
+heure HH:mm:ss
+non
+evenement.dateFin
+date AAAA-MM-JJ
+non
+evenement.heureFin
+heure HH:mm:ss
+non
+evenement.heureOuverture
+heure HH:mm:ss
+non
+evenement.jauge
+entier
+non
+evenement.maxParCompte
+entier
+non
+evenement.phare
+booléen
+non
+evenement.lieuId
+uuid
+non
+evenement.lieuLabel
+string
+non
+evenement.artistes
+liste de objet ArtisteResponse
+non
+evenement.artistes[].id
+uuid
+non
+evenement.artistes[].nom
+string
+non
+evenement.artistes[].code
+string
+non
+evenement.artistes[].type
+enum SOLO | GROUPE | DJ | ORCHESTRE | AUTRE
+non
+evenement.artistes[].visualPath
+string
+non
+evenement.artistes[].bio
+string
+non
+evenement.artistes[].status
+booléen
+non
+evenement.artistes[].deleted
+booléen
+non
+evenement.artistes[].createdAt
+date-heure ISO-8601
+non
+evenement.artistes[].updatedAt
+date-heure ISO-8601
+non
+evenement.statut
+enum PROGRAMME | EN_VENTE | COMPLET | REPORTE | ANNULE | JOUE
+non
+evenement.deleted
+booléen
+non
+evenement.createdAt
+date-heure ISO-8601
+non
+evenement.updatedAt
+date-heure ISO-8601
+non
+match
+objet MatchResponse
+non
+match.id
+uuid
+non
+match.code
+string
+non
+match.competitionId
+uuid
+non
+match.competitionNom
+string
+non
+match.equipeDomicileId
+uuid
+non
+match.equipeDomicileNom
+string
+non
+match.equipeExterieurId
+uuid
+non
+match.equipeExterieurNom
+string
+non
+match.journee
+entier
+non
+match.tour
+string
+non
+match.date
+date AAAA-MM-JJ
+non
+match.heure
+heure HH:mm:ss
+non
+match.heureOuverture
+heure HH:mm:ss
+non
+match.stadeId
+uuid
+non
+match.stadeLabel
+string
+non
+match.statut
+enum PROGRAMME | EN_VENTE | COMPLET | REPORTE | ANNULE | JOUE
+non
+match.scoreDomicile
+entier
+non
+match.scoreExterieur
+entier
+non
+match.jauge
+entier
+non
+match.maxParCompte
+entier
+non
+match.phare
+booléen
+non
+match.deleted
+booléen
+non
+match.createdAt
+date-heure ISO-8601
+non
+match.updatedAt
+date-heure ISO-8601
+non
+prixMin
+nombre
+non
+prixMax
+nombre
+non
+disponibilites
+objet DisponibiliteAgregeeResponse
+non
+disponibilites.jauge
+entier
+non
+disponibilites.quotaTotal
+entier
+non
+disponibilites.vendus
+entier
+non
+disponibilites.holds
+entier
+non
+disponibilites.restants
+entier
+non
+disponibilites.categories
+liste de objet DisponibiliteCategorieResponse
+non
+disponibilites.categories[].categorieId
+uuid
+non
+disponibilites.categories[].label
+string
+non
+disponibilites.categories[].code
+string
+non
+disponibilites.categories[].typeTarif
+enum PLEIN_TARIF | REDUIT | INVITATION
+non
+disponibilites.categories[].prix
+nombre
+non
+disponibilites.categories[].zoneId
+uuid
+non
+disponibilites.categories[].zoneLabel
+string
+non
+disponibilites.categories[].occupation
+enum NUMEROTE | LIBRE
+non
+disponibilites.categories[].quota
+entier
+non
+disponibilites.categories[].vendus
+entier
+non
+disponibilites.categories[].holds
+entier
+non
+disponibilites.categories[].restants
+entier
+non
+GET  /api/v1/catalogue/matchs/{id}/tarifs
+Tarifs et quotas publics d'un match publié
+Succès HTTP : 200 · Accès : Public (pas de JWT)
+Paramètres
+Emplacement
+Nom
+Type
+Obligatoire
+chemin
+id
+uuid
+oui
+Réponse — liste de objet CategorieBilletResponse
+Champ
+Type
+Obligatoire
+Description
+id
+uuid
+non
+label
+string
+non
+code
+string
+non
+evenementId
+uuid
+non
+matchId
+uuid
+non
+zoneId
+uuid
+non
+zoneLabel
+string
+non
+occupation
+enum NUMEROTE | LIBRE
+non
+prix
+nombre
+non
+type
+enum PLEIN_TARIF | REDUIT | INVITATION
+non
+maxParCompte
+entier
+non
+quotaId
+uuid
+non
+quota
+entier
+non
+vendus
+entier
+non
+holds
+entier
+non
+restants
+entier
+non
+status
+booléen
+non
+deleted
+booléen
+non
+createdAt
+date-heure ISO-8601
+non
+updatedAt
+date-heure ISO-8601
+non
+3. Panier, réservation de stock et file d'attente
+Processus
+Créer un panier renvoie un panier ACTIF existant s'il est encore dans son délai, sinon un nouveau. expiresAt et ttlRestantSecondes indiquent le temps restant. Passé ce délai le panier passe EXPIRE et les holds sont libérés.
+Ajouter une ligne crée un hold. La réponse du panier contient sousTotal, fraisService (part fixe + pourcentage) et total. Modifier la quantité ne concerne que la jauge libre. Retirer une ligne libère le hold.
+Avant le checkout, chaque ligne doit avoir porteurNom et porteurPhone. Type MOI : le porteur est l'acheteur. Type TIERS : nom et téléphone du bénéficiaire. Le plafond anti-revente refuse l'ajout au-delà du maximum par tarif et par offre.
+Si la fenêtre de vente a fileAttente = true, le client rejoint la file, interroge sa position, puis n'entre en achat qu'avec un jeton d'admission. Ces trois routes exigent un JWT.
+GET /holds/equivalents propose des sièges voisins quand le siège demandé est pris (conflit 409).
+Interfaces
+Index des routes de ce module
+Méthode
+Route
+Rôle
+GET
+/api/v1/fenetres-vente/{id}/file-attente/position
+Position dans la file
+POST
+/api/v1/fenetres-vente/{id}/file-attente/rejoindre
+Rejoindre la file d'attente (sessionKey)
+GET
+/api/v1/fenetres-vente/{id}/file-attente/statut
+Statut file (position, taille, jeton d'admission)
+POST
+/api/v1/holds
+Hold atomique (verrou Redis + transaction PostgreSQL). 409 + équivalents si conflit.
+GET
+/api/v1/holds/equivalents
+Places équivalentes (même tribune, sièges libres, proximité)
+DELETE
+/api/v1/holds/{id}
+Libérer un hold actif
+GET
+/api/v1/holds/{id}
+Lire un hold
+POST
+/api/v1/holds/{id}/consommer
+Consommer un hold (checkout)
+POST
+/api/v1/paniers
+Créer ou reprendre un panier (JWT et/ou session anonyme)
+POST
+/api/v1/paniers/merge
+Fusionner le panier anonyme dans le compte (après login)
+GET
+/api/v1/paniers/moi
+Panier actif du compte connecté
+GET
+/api/v1/paniers/session/{sessionKey}
+Panier actif d'une session anonyme
+GET
+/api/v1/paniers/{id}
+Lire un panier (JWT ou X-Session-Key)
+POST
+/api/v1/paniers/{id}/lignes
+Ajouter une ligne (hold atomique + plafond anti-revente)
+DELETE
+/api/v1/paniers/{id}/lignes/{ligneId}
+Retirer une ligne et libérer le hold
+PUT
+/api/v1/paniers/{id}/lignes/{ligneId}
+Modifier la quantité (jauge libre uniquement)
+PUT
+/api/v1/paniers/{id}/lignes/{ligneId}/porteur
+Nommer le porteur (MOI = acheteur, TIERS = nom + téléphone)
+POST
+/api/v1/paniers/{id}/recalculer
+Recalculer les frais de service et relancer le TTL
+GET  /api/v1/fenetres-vente/{id}/file-attente/position
+Position dans la file
+Succès HTTP : 200 · Accès : JWT obligatoire — en-tête Authorization: Bearer <token>
+Paramètres
+Emplacement
+Nom
+Type
+Obligatoire
+chemin
+id
+uuid
+oui
+query
+sessionKey
+string
+oui
+Réponse — objet
+Corps décrit par le type Map<String,Object>.
+POST  /api/v1/fenetres-vente/{id}/file-attente/rejoindre
+Rejoindre la file d'attente (sessionKey)
+Succès HTTP : 200 · Accès : JWT obligatoire — en-tête Authorization: Bearer <token>
+Paramètres
+Emplacement
+Nom
+Type
+Obligatoire
+chemin
+id
+uuid
+oui
+query
+sessionKey
+string
+oui
+Réponse — objet
+Corps décrit par le type Map<String,Object>.
+GET  /api/v1/fenetres-vente/{id}/file-attente/statut
+Statut file (position, taille, jeton d'admission)
+Succès HTTP : 200 · Accès : JWT obligatoire — en-tête Authorization: Bearer <token>
+Paramètres
+Emplacement
+Nom
+Type
+Obligatoire
+chemin
+id
+uuid
+oui
+query
+sessionKey
+string
+oui
+Réponse — objet
+Corps décrit par le type Map<String,Object>.
+POST  /api/v1/holds
+Hold atomique (verrou Redis + transaction PostgreSQL). 409 + équivalents si conflit.
+Succès HTTP : 201 · Accès : JWT obligatoire — en-tête Authorization: Bearer <token> · Content-Type : application/json
+Corps JSON — HoldDto
+Création d'un hold de stock
+Champ
+Type
+Obligatoire
+Description
+panierId
+uuid
+non
+categorieId
+uuid
+non
+siegeId
+uuid
+non
+quantite
+entier
+non
+Réponse — objet HoldResponse
+Champ
+Type
+Obligatoire
+Description
+id
+uuid
+non
+panierId
+uuid
+non
+categorieId
+uuid
+non
+categorieLabel
+string
+non
+siegeId
+uuid
+non
+siege
+objet SiegeResponse
+non
+siege.id
+uuid
+non
+siege.code
+string
+non
+siege.rang
+string
+non
+siege.numero
+string
+non
+siege.planElementId
+string
+non
+siege.vip
+booléen
+non
+siege.pmr
+booléen
+non
+siege.gridX
+entier
+non
+siege.gridY
+entier
+non
+siege.statut
+enum DISPONIBLE | BLOQUE | HORS_SERVICE
+non
+siege.blocId
+uuid
+non
+siege.blocLabel
+string
+non
+siege.zoneId
+uuid
+non
+siege.zoneLabel
+string
+non
+siege.status
+booléen
+non
+siege.deleted
+booléen
+non
+siege.createdAt
+date-heure ISO-8601
+non
+siege.updatedAt
+date-heure ISO-8601
+non
+quantite
+entier
+non
+expiresAt
+date-heure ISO-8601
+non
+statut
+enum ACTIF | EXPIRE | CONSOMME | LIBERE
+non
+deleted
+booléen
+non
+createdAt
+date-heure ISO-8601
+non
+updatedAt
+date-heure ISO-8601
+non
+GET  /api/v1/holds/equivalents
+Places équivalentes (même tribune, sièges libres, proximité)
+Succès HTTP : 200 · Accès : Public (pas de JWT)
+Paramètres
+Emplacement
+Nom
+Type
+Obligatoire
+query
+categorieId
+uuid
+oui
+query
+siegeId
+uuid
+non
+Réponse — liste de objet SiegeResponse
+Champ
+Type
+Obligatoire
+Description
+id
+uuid
+non
+code
+string
+non
+rang
+string
+non
+numero
+string
+non
+planElementId
+string
+non
+vip
+booléen
+non
+pmr
+booléen
+non
+gridX
+entier
+non
+gridY
+entier
+non
+statut
+enum DISPONIBLE | BLOQUE | HORS_SERVICE
+non
+blocId
+uuid
+non
+blocLabel
+string
+non
+zoneId
+uuid
+non
+zoneLabel
+string
+non
+status
+booléen
+non
+deleted
+booléen
+non
+createdAt
+date-heure ISO-8601
+non
+updatedAt
+date-heure ISO-8601
+non
+DELETE  /api/v1/holds/{id}
+Libérer un hold actif
+Succès HTTP : 204 · Accès : JWT obligatoire — en-tête Authorization: Bearer <token>
+Paramètres
+Emplacement
+Nom
+Type
+Obligatoire
+chemin
+id
+uuid
+oui
+Réponse : pas de corps.
+GET  /api/v1/holds/{id}
+Lire un hold
+Succès HTTP : 200 · Accès : JWT obligatoire — en-tête Authorization: Bearer <token>
+Paramètres
+Emplacement
+Nom
+Type
+Obligatoire
+chemin
+id
+uuid
+oui
+Réponse — objet HoldResponse
+Champ
+Type
+Obligatoire
+Description
+id
+uuid
+non
+panierId
+uuid
+non
+categorieId
+uuid
+non
+categorieLabel
+string
+non
+siegeId
+uuid
+non
+siege
+objet SiegeResponse
+non
+siege.id
+uuid
+non
+siege.code
+string
+non
+siege.rang
+string
+non
+siege.numero
+string
+non
+siege.planElementId
+string
+non
+siege.vip
+booléen
+non
+siege.pmr
+booléen
+non
+siege.gridX
+entier
+non
+siege.gridY
+entier
+non
+siege.statut
+enum DISPONIBLE | BLOQUE | HORS_SERVICE
+non
+siege.blocId
+uuid
+non
+siege.blocLabel
+string
+non
+siege.zoneId
+uuid
+non
+siege.zoneLabel
+string
+non
+siege.status
+booléen
+non
+siege.deleted
+booléen
+non
+siege.createdAt
+date-heure ISO-8601
+non
+siege.updatedAt
+date-heure ISO-8601
+non
+quantite
+entier
+non
+expiresAt
+date-heure ISO-8601
+non
+statut
+enum ACTIF | EXPIRE | CONSOMME | LIBERE
+non
+deleted
+booléen
+non
+createdAt
+date-heure ISO-8601
+non
+updatedAt
+date-heure ISO-8601
+non
+POST  /api/v1/holds/{id}/consommer
+Consommer un hold (checkout)
+Succès HTTP : 204 · Accès : JWT obligatoire — en-tête Authorization: Bearer <token>
+Paramètres
+Emplacement
+Nom
+Type
+Obligatoire
+chemin
+id
+uuid
+oui
+Réponse : pas de corps.
+POST  /api/v1/paniers
+Créer ou reprendre un panier (JWT et/ou session anonyme)
+Succès HTTP : 201 · Accès : Public. JWT optionnel (compte) ou en-tête X-Session-Key (anonyme). Certaines actions exigent un compte. · Content-Type : application/json
+Paramètres
+Emplacement
+Nom
+Type
+Obligatoire
+en-tête
+X-Session-Key
+string
+non
+Corps JSON — PanierCreateDto (optionnel)
+Création de panier (session anonyme ou compte JWT)
+Champ
+Type
+Obligatoire
+Description
+sessionKey
+string
+non
+Réponse — objet PanierResponse
+Champ
+Type
+Obligatoire
+Description
+id
+uuid
+non
+code
+string
+non
+userId
+uuid
+non
+sessionKey
+string
+non
+expiresAt
+date-heure ISO-8601
+non
+ttlRestantSecondes
+entier
+non
+sousTotal
+nombre
+non
+fraisService
+nombre
+non
+total
+nombre
+non
+statut
+enum ACTIF | EXPIRE | COMMANDE | ABANDONNE
+non
+lignes
+liste de objet LignePanierResponse
+non
+lignes[].id
+uuid
+non
+lignes[].categorieId
+uuid
+non
+lignes[].categorieLabel
+string
+non
+lignes[].categorieCode
+string
+non
+lignes[].prixUnitaire
+nombre
+non
+lignes[].siegeId
+uuid
+non
+lignes[].siege
+objet SiegeResponse
+non
+lignes[].quantite
+entier
+non
+lignes[].montant
+nombre
+non
+lignes[].porteurType
+enum MOI | TIERS
+non
+lignes[].porteurNom
+string
+non
+lignes[].porteurPhone
+string
+non
+lignes[].createdAt
+date-heure ISO-8601
+non
+createdAt
+date-heure ISO-8601
+non
+updatedAt
+date-heure ISO-8601
+non
+POST  /api/v1/paniers/merge
+Fusionner le panier anonyme dans le compte (après login)
+Succès HTTP : 200 · Accès : Public. JWT optionnel (compte) ou en-tête X-Session-Key (anonyme). Certaines actions exigent un compte. · Content-Type : application/json
+Corps JSON — MergePanierDto
+Fusion du panier anonyme dans le compte
+Champ
+Type
+Obligatoire
+Description
+sessionKey
+string
+non
+Réponse — objet PanierResponse
+Champ
+Type
+Obligatoire
+Description
+id
+uuid
+non
+code
+string
+non
+userId
+uuid
+non
+sessionKey
+string
+non
+expiresAt
+date-heure ISO-8601
+non
+ttlRestantSecondes
+entier
+non
+sousTotal
+nombre
+non
+fraisService
+nombre
+non
+total
+nombre
+non
+statut
+enum ACTIF | EXPIRE | COMMANDE | ABANDONNE
+non
+lignes
+liste de objet LignePanierResponse
+non
+lignes[].id
+uuid
+non
+lignes[].categorieId
+uuid
+non
+lignes[].categorieLabel
+string
+non
+lignes[].categorieCode
+string
+non
+lignes[].prixUnitaire
+nombre
+non
+lignes[].siegeId
+uuid
+non
+lignes[].siege
+objet SiegeResponse
+non
+lignes[].quantite
+entier
+non
+lignes[].montant
+nombre
+non
+lignes[].porteurType
+enum MOI | TIERS
+non
+lignes[].porteurNom
+string
+non
+lignes[].porteurPhone
+string
+non
+lignes[].createdAt
+date-heure ISO-8601
+non
+createdAt
+date-heure ISO-8601
+non
+updatedAt
+date-heure ISO-8601
+non
+GET  /api/v1/paniers/moi
+Panier actif du compte connecté
+Succès HTTP : 200 · Accès : Public. JWT optionnel (compte) ou en-tête X-Session-Key (anonyme). Certaines actions exigent un compte.
+Réponse — objet PanierResponse
+Champ
+Type
+Obligatoire
+Description
+id
+uuid
+non
+code
+string
+non
+userId
+uuid
+non
+sessionKey
+string
+non
+expiresAt
+date-heure ISO-8601
+non
+ttlRestantSecondes
+entier
+non
+sousTotal
+nombre
+non
+fraisService
+nombre
+non
+total
+nombre
+non
+statut
+enum ACTIF | EXPIRE | COMMANDE | ABANDONNE
+non
+lignes
+liste de objet LignePanierResponse
+non
+lignes[].id
+uuid
+non
+lignes[].categorieId
+uuid
+non
+lignes[].categorieLabel
+string
+non
+lignes[].categorieCode
+string
+non
+lignes[].prixUnitaire
+nombre
+non
+lignes[].siegeId
+uuid
+non
+lignes[].siege
+objet SiegeResponse
+non
+lignes[].quantite
+entier
+non
+lignes[].montant
+nombre
+non
+lignes[].porteurType
+enum MOI | TIERS
+non
+lignes[].porteurNom
+string
+non
+lignes[].porteurPhone
+string
+non
+lignes[].createdAt
+date-heure ISO-8601
+non
+createdAt
+date-heure ISO-8601
+non
+updatedAt
+date-heure ISO-8601
+non
+GET  /api/v1/paniers/session/{sessionKey}
+Panier actif d'une session anonyme
+Succès HTTP : 200 · Accès : Public. JWT optionnel (compte) ou en-tête X-Session-Key (anonyme). Certaines actions exigent un compte.
+Paramètres
+Emplacement
+Nom
+Type
+Obligatoire
+chemin
+sessionKey
+string
+oui
+Réponse — objet PanierResponse
+Champ
+Type
+Obligatoire
+Description
+id
+uuid
+non
+code
+string
+non
+userId
+uuid
+non
+sessionKey
+string
+non
+expiresAt
+date-heure ISO-8601
+non
+ttlRestantSecondes
+entier
+non
+sousTotal
+nombre
+non
+fraisService
+nombre
+non
+total
+nombre
+non
+statut
+enum ACTIF | EXPIRE | COMMANDE | ABANDONNE
+non
+lignes
+liste de objet LignePanierResponse
+non
+lignes[].id
+uuid
+non
+lignes[].categorieId
+uuid
+non
+lignes[].categorieLabel
+string
+non
+lignes[].categorieCode
+string
+non
+lignes[].prixUnitaire
+nombre
+non
+lignes[].siegeId
+uuid
+non
+lignes[].siege
+objet SiegeResponse
+non
+lignes[].quantite
+entier
+non
+lignes[].montant
+nombre
+non
+lignes[].porteurType
+enum MOI | TIERS
+non
+lignes[].porteurNom
+string
+non
+lignes[].porteurPhone
+string
+non
+lignes[].createdAt
+date-heure ISO-8601
+non
+createdAt
+date-heure ISO-8601
+non
+updatedAt
+date-heure ISO-8601
+non
+GET  /api/v1/paniers/{id}
+Lire un panier (JWT ou X-Session-Key)
+Succès HTTP : 200 · Accès : Public. JWT optionnel (compte) ou en-tête X-Session-Key (anonyme). Certaines actions exigent un compte.
+Paramètres
+Emplacement
+Nom
+Type
+Obligatoire
+chemin
+id
+uuid
+oui
+en-tête
+X-Session-Key
+string
+non
+Réponse — objet PanierResponse
+Champ
+Type
+Obligatoire
+Description
+id
+uuid
+non
+code
+string
+non
+userId
+uuid
+non
+sessionKey
+string
+non
+expiresAt
+date-heure ISO-8601
+non
+ttlRestantSecondes
+entier
+non
+sousTotal
+nombre
+non
+fraisService
+nombre
+non
+total
+nombre
+non
+statut
+enum ACTIF | EXPIRE | COMMANDE | ABANDONNE
+non
+lignes
+liste de objet LignePanierResponse
+non
+lignes[].id
+uuid
+non
+lignes[].categorieId
+uuid
+non
+lignes[].categorieLabel
+string
+non
+lignes[].categorieCode
+string
+non
+lignes[].prixUnitaire
+nombre
+non
+lignes[].siegeId
+uuid
+non
+lignes[].siege
+objet SiegeResponse
+non
+lignes[].quantite
+entier
+non
+lignes[].montant
+nombre
+non
+lignes[].porteurType
+enum MOI | TIERS
+non
+lignes[].porteurNom
+string
+non
+lignes[].porteurPhone
+string
+non
+lignes[].createdAt
+date-heure ISO-8601
+non
+createdAt
+date-heure ISO-8601
+non
+updatedAt
+date-heure ISO-8601
+non
+POST  /api/v1/paniers/{id}/lignes
+Ajouter une ligne (hold atomique + plafond anti-revente)
+Succès HTTP : 201 · Accès : Public. JWT optionnel (compte) ou en-tête X-Session-Key (anonyme). Certaines actions exigent un compte. · Content-Type : application/json
+Paramètres
+Emplacement
+Nom
+Type
+Obligatoire
+chemin
+id
+uuid
+oui
+en-tête
+X-Session-Key
+string
+non
+Corps JSON — LignePanierDto
+Ajout d'une ligne au panier
+Champ
+Type
+Obligatoire
+Description
+categorieId
+uuid
+non
+siegeId
+uuid
+non
+quantite
+entier
+non
+porteurType
+enum MOI | TIERS
+non
+porteurNom
+string
+non
+porteurPhone
+string
+non
+Réponse — objet PanierResponse
+Champ
+Type
+Obligatoire
+Description
+id
+uuid
+non
+code
+string
+non
+userId
+uuid
+non
+sessionKey
+string
+non
+expiresAt
+date-heure ISO-8601
+non
+ttlRestantSecondes
+entier
+non
+sousTotal
+nombre
+non
+fraisService
+nombre
+non
+total
+nombre
+non
+statut
+enum ACTIF | EXPIRE | COMMANDE | ABANDONNE
+non
+lignes
+liste de objet LignePanierResponse
+non
+lignes[].id
+uuid
+non
+lignes[].categorieId
+uuid
+non
+lignes[].categorieLabel
+string
+non
+lignes[].categorieCode
+string
+non
+lignes[].prixUnitaire
+nombre
+non
+lignes[].siegeId
+uuid
+non
+lignes[].siege
+objet SiegeResponse
+non
+lignes[].quantite
+entier
+non
+lignes[].montant
+nombre
+non
+lignes[].porteurType
+enum MOI | TIERS
+non
+lignes[].porteurNom
+string
+non
+lignes[].porteurPhone
+string
+non
+lignes[].createdAt
+date-heure ISO-8601
+non
+createdAt
+date-heure ISO-8601
+non
+updatedAt
+date-heure ISO-8601
+non
+DELETE  /api/v1/paniers/{id}/lignes/{ligneId}
+Retirer une ligne et libérer le hold
+Succès HTTP : 200 · Accès : Public. JWT optionnel (compte) ou en-tête X-Session-Key (anonyme). Certaines actions exigent un compte.
+Paramètres
+Emplacement
+Nom
+Type
+Obligatoire
+chemin
+id
+uuid
+oui
+chemin
+ligneId
+uuid
+oui
+en-tête
+X-Session-Key
+string
+non
+Réponse — objet PanierResponse
+Champ
+Type
+Obligatoire
+Description
+id
+uuid
+non
+code
+string
+non
+userId
+uuid
+non
+sessionKey
+string
+non
+expiresAt
+date-heure ISO-8601
+non
+ttlRestantSecondes
+entier
+non
+sousTotal
+nombre
+non
+fraisService
+nombre
+non
+total
+nombre
+non
+statut
+enum ACTIF | EXPIRE | COMMANDE | ABANDONNE
+non
+lignes
+liste de objet LignePanierResponse
+non
+lignes[].id
+uuid
+non
+lignes[].categorieId
+uuid
+non
+lignes[].categorieLabel
+string
+non
+lignes[].categorieCode
+string
+non
+lignes[].prixUnitaire
+nombre
+non
+lignes[].siegeId
+uuid
+non
+lignes[].siege
+objet SiegeResponse
+non
+lignes[].quantite
+entier
+non
+lignes[].montant
+nombre
+non
+lignes[].porteurType
+enum MOI | TIERS
+non
+lignes[].porteurNom
+string
+non
+lignes[].porteurPhone
+string
+non
+lignes[].createdAt
+date-heure ISO-8601
+non
+createdAt
+date-heure ISO-8601
+non
+updatedAt
+date-heure ISO-8601
+non
+PUT  /api/v1/paniers/{id}/lignes/{ligneId}
+Modifier la quantité (jauge libre uniquement)
+Succès HTTP : 200 · Accès : Public. JWT optionnel (compte) ou en-tête X-Session-Key (anonyme). Certaines actions exigent un compte. · Content-Type : application/json
+Paramètres
+Emplacement
+Nom
+Type
+Obligatoire
+chemin
+id
+uuid
+oui
+chemin
+ligneId
+uuid
+oui
+en-tête
+X-Session-Key
+string
+non
+Corps JSON — QuantiteDto
+Nouvelle quantité d'une ligne (jauge libre)
+Champ
+Type
+Obligatoire
+Description
+quantite
+entier
+non
+Réponse — objet PanierResponse
+Champ
+Type
+Obligatoire
+Description
+id
+uuid
+non
+code
+string
+non
+userId
+uuid
+non
+sessionKey
+string
+non
+expiresAt
+date-heure ISO-8601
+non
+ttlRestantSecondes
+entier
+non
+sousTotal
+nombre
+non
+fraisService
+nombre
+non
+total
+nombre
+non
+statut
+enum ACTIF | EXPIRE | COMMANDE | ABANDONNE
+non
+lignes
+liste de objet LignePanierResponse
+non
+lignes[].id
+uuid
+non
+lignes[].categorieId
+uuid
+non
+lignes[].categorieLabel
+string
+non
+lignes[].categorieCode
+string
+non
+lignes[].prixUnitaire
+nombre
+non
+lignes[].siegeId
+uuid
+non
+lignes[].siege
+objet SiegeResponse
+non
+lignes[].quantite
+entier
+non
+lignes[].montant
+nombre
+non
+lignes[].porteurType
+enum MOI | TIERS
+non
+lignes[].porteurNom
+string
+non
+lignes[].porteurPhone
+string
+non
+lignes[].createdAt
+date-heure ISO-8601
+non
+createdAt
+date-heure ISO-8601
+non
+updatedAt
+date-heure ISO-8601
+non
+PUT  /api/v1/paniers/{id}/lignes/{ligneId}/porteur
+Nommer le porteur (MOI = acheteur, TIERS = nom + téléphone)
+Succès HTTP : 200 · Accès : Public. JWT optionnel (compte) ou en-tête X-Session-Key (anonyme). Certaines actions exigent un compte. · Content-Type : application/json
+Paramètres
+Emplacement
+Nom
+Type
+Obligatoire
+chemin
+id
+uuid
+oui
+chemin
+ligneId
+uuid
+oui
+en-tête
+X-Session-Key
+string
+non
+Corps JSON — PorteurDto
+Nomination du porteur (MOI ou TIERS)
+Champ
+Type
+Obligatoire
+Description
+type
+enum MOI | TIERS
+non
+nom
+string
+non
+phone
+string
+non
+Réponse — objet LignePanierResponse
+Champ
+Type
+Obligatoire
+Description
+id
+uuid
+non
+categorieId
+uuid
+non
+categorieLabel
+string
+non
+categorieCode
+string
+non
+prixUnitaire
+nombre
+non
+siegeId
+uuid
+non
+siege
+objet SiegeResponse
+non
+siege.id
+uuid
+non
+siege.code
+string
+non
+siege.rang
+string
+non
+siege.numero
+string
+non
+siege.planElementId
+string
+non
+siege.vip
+booléen
+non
+siege.pmr
+booléen
+non
+siege.gridX
+entier
+non
+siege.gridY
+entier
+non
+siege.statut
+enum DISPONIBLE | BLOQUE | HORS_SERVICE
+non
+siege.blocId
+uuid
+non
+siege.blocLabel
+string
+non
+siege.zoneId
+uuid
+non
+siege.zoneLabel
+string
+non
+siege.status
+booléen
+non
+siege.deleted
+booléen
+non
+siege.createdAt
+date-heure ISO-8601
+non
+siege.updatedAt
+date-heure ISO-8601
+non
+quantite
+entier
+non
+montant
+nombre
+non
+porteurType
+enum MOI | TIERS
+non
+porteurNom
+string
+non
+porteurPhone
+string
+non
+createdAt
+date-heure ISO-8601
+non
+POST  /api/v1/paniers/{id}/recalculer
+Recalculer les frais de service et relancer le TTL
+Succès HTTP : 200 · Accès : Public. JWT optionnel (compte) ou en-tête X-Session-Key (anonyme). Certaines actions exigent un compte.
+Paramètres
+Emplacement
+Nom
+Type
+Obligatoire
+chemin
+id
+uuid
+oui
+en-tête
+X-Session-Key
+string
+non
+Réponse — objet PanierResponse
+Champ
+Type
+Obligatoire
+Description
+id
+uuid
+non
+code
+string
+non
+userId
+uuid
+non
+sessionKey
+string
+non
+expiresAt
+date-heure ISO-8601
+non
+ttlRestantSecondes
+entier
+non
+sousTotal
+nombre
+non
+fraisService
+nombre
+non
+total
+nombre
+non
+statut
+enum ACTIF | EXPIRE | COMMANDE | ABANDONNE
+non
+lignes
+liste de objet LignePanierResponse
+non
+lignes[].id
+uuid
+non
+lignes[].categorieId
+uuid
+non
+lignes[].categorieLabel
+string
+non
+lignes[].categorieCode
+string
+non
+lignes[].prixUnitaire
+nombre
+non
+lignes[].siegeId
+uuid
+non
+lignes[].siege
+objet SiegeResponse
+non
+lignes[].quantite
+entier
+non
+lignes[].montant
+nombre
+non
+lignes[].porteurType
+enum MOI | TIERS
+non
+lignes[].porteurNom
+string
+non
+lignes[].porteurPhone
+string
+non
+lignes[].createdAt
+date-heure ISO-8601
+non
+createdAt
+date-heure ISO-8601
+non
+updatedAt
+date-heure ISO-8601
+non
+4. Commande et paiement
+Processus
+POST /commandes avec panierId. Conditions : compte connecté, panier non vide qui lui appartient, chaque billet nommé. Le panier passe au statut COMMANDE, les holds sont prolongés le temps du paiement, la commande est EN_ATTENTE. Rappeler le checkout sur le même panier renvoie la commande déjà ouverte.
+POST /paiements avec commandeId. Si le mode simulation est actif, le paiement est confirmé tout de suite. Sinon la réponse contient l'URL NGSER (paymentUrl) et le jeton de session. Le navigateur envoie l'acheteur sur cette URL.
+La passerelle rappelle POST /paiements/ngser/ipn (source de vérité) et ramène l'acheteur sur /paiements/ngser/return. Ces deux routes sont publiques, appelées par NGSER, pas par le front comme une action utilisateur. status_id 1 confirme si le montant correspond : paiement REUSSI, commande PAYEE, holds consommés, billets émis. 0 ou 2 marque le paiement en échec ; la commande reste EN_ATTENTE et un nouveau paiement peut être initié.
+POST /paiements/{id}/rafraichir interroge la passerelle si la notification n'est pas encore arrivée. Une commande PAYEE ne se paie pas une seconde fois.
+Interfaces
+Index des routes de ce module
+Méthode
+Route
+Rôle
+POST
+/api/v1/commandes
+Checkout — fige le panier en commande EN_ATTENTE
+GET
+/api/v1/commandes/moi
+Mes commandes
+GET
+/api/v1/commandes/{id}
+Détail d'une commande
+POST
+/api/v1/paiements
+Initier un paiement NGSER — retourne paymentUrl à ouvrir (profil dev : paiement simulé, statut REUSSI immédiat)
+POST, OPTIONS
+/api/v1/paiements/ngser/ipn
+IPN Gateway Monétique (autoritaire, toujours HTTP 200)
+GET, POST, OPTIONS
+/api/v1/paiements/ngser/return
+PDT — retour navigateur après paiement (ne pas faire foi seul)
+GET
+/api/v1/paiements/{id}
+Statut d'un paiement (polling client)
+POST
+/api/v1/paiements/{id}/rafraichir
+Interroger la gateway (check_payment_status) si l'IPN n'est pas arrivée
+POST  /api/v1/commandes
+Checkout — fige le panier en commande EN_ATTENTE
+Succès HTTP : 201 · Accès : JWT obligatoire — en-tête Authorization: Bearer <token> · Content-Type : application/json
+Corps JSON — CheckoutDto
+Checkout : fige le panier en commande EN_ATTENTE
+Champ
+Type
+Obligatoire
+Description
+panierId
+uuid
+oui
+Réponse — objet CommandeResponse
+Champ
+Type
+Obligatoire
+Description
+id
+uuid
+non
+reference
+string
+non
+userId
+uuid
+non
+panierId
+uuid
+non
+montantHt
+nombre
+non
+fraisService
+nombre
+non
+montantTtc
+nombre
+non
+montantRembourse
+nombre
+non
+statut
+enum EN_ATTENTE | PAYEE | ANNULEE | REMBOURSEE
+non
+lignes
+liste de objet LigneCommandeResponse
+non
+lignes[].id
+uuid
+non
+lignes[].categorieId
+uuid
+non
+lignes[].categorieLabel
+string
+non
+lignes[].siegeId
+uuid
+non
+lignes[].quantite
+entier
+non
+lignes[].prixUnitaire
+nombre
+non
+lignes[].porteurType
+enum MOI | TIERS
+non
+lignes[].porteurNom
+string
+non
+lignes[].porteurPhone
+string
+non
+lignes[].createdAt
+date-heure ISO-8601
+non
+paiement
+objet PaiementResponse
+non
+paiement.id
+uuid
+non
+paiement.commandeId
+uuid
+non
+paiement.commandeReference
+string
+non
+paiement.provider
+string
+non
+paiement.montant
+nombre
+non
+paiement.statut
+enum INITIE | REUSSI | ECHOUE | REMBOURSE
+non
+paiement.orderId
+string
+non
+paiement.paymentToken
+string
+non
+paiement.paymentUrl
+string
+non
+paiement.transactionId
+string
+non
+paiement.wallet
+string
+non
+paiement.statusId
+entier
+non
+paiement.createdAt
+date-heure ISO-8601
+non
+paiement.updatedAt
+date-heure ISO-8601
+non
+createdAt
+date-heure ISO-8601
+non
+updatedAt
+date-heure ISO-8601
+non
+GET  /api/v1/commandes/moi
+Mes commandes
+Succès HTTP : 200 · Accès : JWT obligatoire — en-tête Authorization: Bearer <token>
+Réponse — liste de objet CommandeResponse
+Champ
+Type
+Obligatoire
+Description
+id
+uuid
+non
+reference
+string
+non
+userId
+uuid
+non
+panierId
+uuid
+non
+montantHt
+nombre
+non
+fraisService
+nombre
+non
+montantTtc
+nombre
+non
+montantRembourse
+nombre
+non
+statut
+enum EN_ATTENTE | PAYEE | ANNULEE | REMBOURSEE
+non
+lignes
+liste de objet LigneCommandeResponse
+non
+lignes[].id
+uuid
+non
+lignes[].categorieId
+uuid
+non
+lignes[].categorieLabel
+string
+non
+lignes[].siegeId
+uuid
+non
+lignes[].quantite
+entier
+non
+lignes[].prixUnitaire
+nombre
+non
+lignes[].porteurType
+enum MOI | TIERS
+non
+lignes[].porteurNom
+string
+non
+lignes[].porteurPhone
+string
+non
+lignes[].createdAt
+date-heure ISO-8601
+non
+paiement
+objet PaiementResponse
+non
+createdAt
+date-heure ISO-8601
+non
+updatedAt
+date-heure ISO-8601
+non
+GET  /api/v1/commandes/{id}
+Détail d'une commande
+Succès HTTP : 200 · Accès : JWT obligatoire — en-tête Authorization: Bearer <token>
+Paramètres
+Emplacement
+Nom
+Type
+Obligatoire
+chemin
+id
+uuid
+oui
+Réponse — objet CommandeResponse
+Champ
+Type
+Obligatoire
+Description
+id
+uuid
+non
+reference
+string
+non
+userId
+uuid
+non
+panierId
+uuid
+non
+montantHt
+nombre
+non
+fraisService
+nombre
+non
+montantTtc
+nombre
+non
+montantRembourse
+nombre
+non
+statut
+enum EN_ATTENTE | PAYEE | ANNULEE | REMBOURSEE
+non
+lignes
+liste de objet LigneCommandeResponse
+non
+lignes[].id
+uuid
+non
+lignes[].categorieId
+uuid
+non
+lignes[].categorieLabel
+string
+non
+lignes[].siegeId
+uuid
+non
+lignes[].quantite
+entier
+non
+lignes[].prixUnitaire
+nombre
+non
+lignes[].porteurType
+enum MOI | TIERS
+non
+lignes[].porteurNom
+string
+non
+lignes[].porteurPhone
+string
+non
+lignes[].createdAt
+date-heure ISO-8601
+non
+paiement
+objet PaiementResponse
+non
+paiement.id
+uuid
+non
+paiement.commandeId
+uuid
+non
+paiement.commandeReference
+string
+non
+paiement.provider
+string
+non
+paiement.montant
+nombre
+non
+paiement.statut
+enum INITIE | REUSSI | ECHOUE | REMBOURSE
+non
+paiement.orderId
+string
+non
+paiement.paymentToken
+string
+non
+paiement.paymentUrl
+string
+non
+paiement.transactionId
+string
+non
+paiement.wallet
+string
+non
+paiement.statusId
+entier
+non
+paiement.createdAt
+date-heure ISO-8601
+non
+paiement.updatedAt
+date-heure ISO-8601
+non
+createdAt
+date-heure ISO-8601
+non
+updatedAt
+date-heure ISO-8601
+non
+POST  /api/v1/paiements
+Initier un paiement NGSER — retourne paymentUrl à ouvrir (profil dev : paiement simulé, statut REUSSI immédiat)
+Succès HTTP : 201 · Accès : JWT obligatoire — en-tête Authorization: Bearer <token> · Content-Type : application/json
+Corps JSON — InitPaiementDto
+Initiation d'un paiement Gateway Monétique NGSER
+Champ
+Type
+Obligatoire
+Description
+commandeId
+uuid
+oui
+Réponse — objet PaiementResponse
+Champ
+Type
+Obligatoire
+Description
+id
+uuid
+non
+commandeId
+uuid
+non
+commandeReference
+string
+non
+provider
+string
+non
+montant
+nombre
+non
+statut
+enum INITIE | REUSSI | ECHOUE | REMBOURSE
+non
+orderId
+string
+non
+paymentToken
+string
+non
+paymentUrl
+string
+non
+transactionId
+string
+non
+wallet
+string
+non
+statusId
+entier
+non
+createdAt
+date-heure ISO-8601
+non
+updatedAt
+date-heure ISO-8601
+non
+POST, OPTIONS  /api/v1/paiements/ngser/ipn
+IPN Gateway Monétique (autoritaire, toujours HTTP 200)
+Succès HTTP : 200 · Accès : Public (pas de JWT)
+Réponse — string
+Corps décrit par le type ResponseEntity<String>.
+GET, POST, OPTIONS  /api/v1/paiements/ngser/return
+PDT — retour navigateur après paiement (ne pas faire foi seul)
+Succès HTTP : 200 · Accès : Public (pas de JWT)
+Réponse — vide
+Corps décrit par le type ResponseEntity<?>.
+GET  /api/v1/paiements/{id}
+Statut d'un paiement (polling client)
+Succès HTTP : 200 · Accès : JWT obligatoire — en-tête Authorization: Bearer <token>
+Paramètres
+Emplacement
+Nom
+Type
+Obligatoire
+chemin
+id
+uuid
+oui
+Réponse — objet PaiementResponse
+Champ
+Type
+Obligatoire
+Description
+id
+uuid
+non
+commandeId
+uuid
+non
+commandeReference
+string
+non
+provider
+string
+non
+montant
+nombre
+non
+statut
+enum INITIE | REUSSI | ECHOUE | REMBOURSE
+non
+orderId
+string
+non
+paymentToken
+string
+non
+paymentUrl
+string
+non
+transactionId
+string
+non
+wallet
+string
+non
+statusId
+entier
+non
+createdAt
+date-heure ISO-8601
+non
+updatedAt
+date-heure ISO-8601
+non
+POST  /api/v1/paiements/{id}/rafraichir
+Interroger la gateway (check_payment_status) si l'IPN n'est pas arrivée
+Succès HTTP : 200 · Accès : JWT obligatoire — en-tête Authorization: Bearer <token>
+Paramètres
+Emplacement
+Nom
+Type
+Obligatoire
+chemin
+id
+uuid
+oui
+Réponse — objet PaiementResponse
+Champ
+Type
+Obligatoire
+Description
+id
+uuid
+non
+commandeId
+uuid
+non
+commandeReference
+string
+non
+provider
+string
+non
+montant
+nombre
+non
+statut
+enum INITIE | REUSSI | ECHOUE | REMBOURSE
+non
+orderId
+string
+non
+paymentToken
+string
+non
+paymentUrl
+string
+non
+transactionId
+string
+non
+wallet
+string
+non
+statusId
+entier
+non
+createdAt
+date-heure ISO-8601
+non
+updatedAt
+date-heure ISO-8601
+non
+5. Billets, transferts et bénéficiaires
+Processus
+GET /billets/moi liste les billets du compte. Le QR dynamique (payload signé, expiration courte) sert au contrôle d'accès. Le PDF est un lien téléchargeable. Renvoyer déclenche à nouveau l'envoi au porteur.
+Transfert : le titulaire demande un transfert vers un téléphone. Le destinataire confirme, ou suit le lien d'invitation (public) et s'inscrit. Annuler reste possible tant que le transfert n'est pas confirmé. Le billet d'origine est alors marqué transféré.
+Les bénéficiaires sont le carnet de porteurs récurrents du compte (nom, téléphone), distinct des lignes de panier.
+GET /billets/{id} et les actions de transfert exigent que le billet appartienne au compte connecté.
+Interfaces
+Index des routes de ce module
+Méthode
+Route
+Rôle
+GET
+/api/v1/beneficiaires
+Lister mes bénéficiaires
+POST
+/api/v1/beneficiaires
+Ajouter un bénéficiaire
+DELETE
+/api/v1/beneficiaires/{id}
+Supprimer un bénéficiaire
+GET
+/api/v1/beneficiaires/{id}
+Détail d'un bénéficiaire
+PUT
+/api/v1/beneficiaires/{id}
+Mettre à jour un bénéficiaire
+GET
+/api/v1/billets/moi
+Mes billets
+GET
+/api/v1/billets/{id}
+Détail d'un billet
+GET
+/api/v1/billets/{id}/pdf
+Télécharger le PDF A4 du billet
+GET
+/api/v1/billets/{id}/qr
+QR dynamique + URL PDF signée
+POST
+/api/v1/billets/{id}/renvoyer
+Renvoyer le billet par e-mail / SMS
+POST
+/api/v1/billets/{id}/transferts
+Demander un transfert nominatif (gratuit)
+GET
+/api/v1/transferts/invitation/{token}
+—
+POST
+/api/v1/transferts/invitation/{token}/inscrire
+Inscription rapide du destinataire (téléphone figé)
+GET
+/api/v1/transferts/moi
+Mes transferts (envoyés et reçus)
+POST
+/api/v1/transferts/{id}/annuler
+Annuler un transfert en attente
+POST
+/api/v1/transferts/{id}/confirmer
+Accepter un transfert en attente
+GET  /api/v1/beneficiaires
+Lister mes bénéficiaires
+Succès HTTP : 200 · Accès : JWT obligatoire — en-tête Authorization: Bearer <token>
+Réponse — liste de objet BeneficiaireResponse
+Champ
+Type
+Obligatoire
+Description
+id
+uuid
+non
+firstname
+string
+non
+lastname
+string
+non
+phone
+string
+non
+indicatif
+string
+non
+email
+string
+non
+favori
+booléen
+non
+createdAt
+date-heure ISO-8601
+non
+updatedAt
+date-heure ISO-8601
+non
+POST  /api/v1/beneficiaires
+Ajouter un bénéficiaire
+Maximum 20 fiches. Un seul favori par compte.
+Succès HTTP : 201 · Accès : JWT obligatoire — en-tête Authorization: Bearer <token> · Content-Type : application/json
+Corps JSON — BeneficiaireDto
+Bénéficiaire (porteur enregistré)
+Champ
+Type
+Obligatoire
+Description
+firstname
+string
+oui
+Prénom
+lastname
+string
+oui
+Nom
+phone
+string
+oui
+Téléphone national
+indicatif
+string
+oui
+Indicatif international
+email
+string
+non
+E-mail facultatif
+favori
+booléen
+non
+Marquer comme favori (un seul par compte)
+Réponse — objet BeneficiaireResponse
+Champ
+Type
+Obligatoire
+Description
+id
+uuid
+non
+firstname
+string
+non
+lastname
+string
+non
+phone
+string
+non
+indicatif
+string
+non
+email
+string
+non
+favori
+booléen
+non
+createdAt
+date-heure ISO-8601
+non
+updatedAt
+date-heure ISO-8601
+non
+DELETE  /api/v1/beneficiaires/{id}
+Supprimer un bénéficiaire
+Succès HTTP : 204 · Accès : JWT obligatoire — en-tête Authorization: Bearer <token>
+Paramètres
+Emplacement
+Nom
+Type
+Obligatoire
+chemin
+id
+uuid
+oui
+Réponse : pas de corps.
+GET  /api/v1/beneficiaires/{id}
+Détail d'un bénéficiaire
+Succès HTTP : 200 · Accès : JWT obligatoire — en-tête Authorization: Bearer <token>
+Paramètres
+Emplacement
+Nom
+Type
+Obligatoire
+chemin
+id
+uuid
+oui
+Réponse — objet BeneficiaireResponse
+Champ
+Type
+Obligatoire
+Description
+id
+uuid
+non
+firstname
+string
+non
+lastname
+string
+non
+phone
+string
+non
+indicatif
+string
+non
+email
+string
+non
+favori
+booléen
+non
+createdAt
+date-heure ISO-8601
+non
+updatedAt
+date-heure ISO-8601
+non
+PUT  /api/v1/beneficiaires/{id}
+Mettre à jour un bénéficiaire
+Succès HTTP : 200 · Accès : JWT obligatoire — en-tête Authorization: Bearer <token> · Content-Type : application/json
+Paramètres
+Emplacement
+Nom
+Type
+Obligatoire
+chemin
+id
+uuid
+oui
+Corps JSON — BeneficiaireDto
+Bénéficiaire (porteur enregistré)
+Champ
+Type
+Obligatoire
+Description
+firstname
+string
+oui
+Prénom
+lastname
+string
+oui
+Nom
+phone
+string
+oui
+Téléphone national
+indicatif
+string
+oui
+Indicatif international
+email
+string
+non
+E-mail facultatif
+favori
+booléen
+non
+Marquer comme favori (un seul par compte)
+Réponse — objet BeneficiaireResponse
+Champ
+Type
+Obligatoire
+Description
+id
+uuid
+non
+firstname
+string
+non
+lastname
+string
+non
+phone
+string
+non
+indicatif
+string
+non
+email
+string
+non
+favori
+booléen
+non
+createdAt
+date-heure ISO-8601
+non
+updatedAt
+date-heure ISO-8601
+non
+GET  /api/v1/billets/moi
+Mes billets
+Succès HTTP : 200 · Accès : JWT obligatoire — en-tête Authorization: Bearer <token>
+Paramètres
+Emplacement
+Nom
+Type
+Obligatoire
+query
+statut
+BilletStatut
+non
+Réponse — liste de objet BilletResponse
+Champ
+Type
+Obligatoire
+Description
+id
+uuid
+non
+code
+string
+non
+userId
+uuid
+non
+categorieId
+uuid
+non
+evenementId
+uuid
+non
+matchId
+uuid
+non
+siegeId
+uuid
+non
+ligneCommandeId
+uuid
+non
+porteurNom
+string
+non
+statut
+enum ACTIF | UTILISE | EXPIRE | TRANSFERE | REVOQUE
+non
+createdAt
+date-heure ISO-8601
+non
+GET  /api/v1/billets/{id}
+Détail d'un billet
+Succès HTTP : 200 · Accès : JWT obligatoire — en-tête Authorization: Bearer <token>
+Paramètres
+Emplacement
+Nom
+Type
+Obligatoire
+chemin
+id
+uuid
+oui
+Réponse — objet BilletResponse
+Champ
+Type
+Obligatoire
+Description
+id
+uuid
+non
+code
+string
+non
+userId
+uuid
+non
+categorieId
+uuid
+non
+evenementId
+uuid
+non
+matchId
+uuid
+non
+siegeId
+uuid
+non
+ligneCommandeId
+uuid
+non
+porteurNom
+string
+non
+statut
+enum ACTIF | UTILISE | EXPIRE | TRANSFERE | REVOQUE
+non
+createdAt
+date-heure ISO-8601
+non
+GET  /api/v1/billets/{id}/pdf
+Télécharger le PDF A4 du billet
+JWT propriétaire, ou query exp+sig (URL signée, sans JWT).
+Succès HTTP : 200 · Accès : HTTP public. Accès réel : JWT du propriétaire, ou query exp + sig (lien signé). · Réponse : application/pdf
+Paramètres
+Emplacement
+Nom
+Type
+Obligatoire
+chemin
+id
+uuid
+oui
+query
+exp
+entier
+non
+query
+sig
+string
+non
+Réponse : pas de corps.
+GET  /api/v1/billets/{id}/qr
+QR dynamique + URL PDF signée
+Payload Ed25519 + jeton HMAC rotatif (rot/exp) + lien PDF A4 HMAC (pdfUrl/pdfExp).
+Succès HTTP : 200 · Accès : JWT obligatoire — en-tête Authorization: Bearer <token> · Réponse : application/pdf
+Paramètres
+Emplacement
+Nom
+Type
+Obligatoire
+chemin
+id
+uuid
+oui
+Réponse — objet QrDisplayResponse
+Champ
+Type
+Obligatoire
+Description
+payload
+string
+non
+signature
+string
+non
+rot
+string
+non
+exp
+entier
+non
+alg
+string
+non
+pdfUrl
+string
+non
+pdfExp
+entier
+non
+POST  /api/v1/billets/{id}/renvoyer
+Renvoyer le billet par e-mail / SMS
+Succès HTTP : 204 · Accès : JWT obligatoire — en-tête Authorization: Bearer <token>
+Paramètres
+Emplacement
+Nom
+Type
+Obligatoire
+chemin
+id
+uuid
+oui
+Réponse : pas de corps.
+POST  /api/v1/billets/{id}/transferts
+Demander un transfert nominatif (gratuit)
+Succès HTTP : 201 · Accès : JWT obligatoire — en-tête Authorization: Bearer <token> · Content-Type : application/json
+Paramètres
+Emplacement
+Nom
+Type
+Obligatoire
+chemin
+id
+uuid
+oui
+Corps JSON — DemanderTransfertDto
+Champ
+Type
+Obligatoire
+Description
+toPhone
+string
+oui
+toEmail
+string
+non
+Réponse — objet TransfertResponse
+Champ
+Type
+Obligatoire
+Description
+id
+uuid
+non
+billetId
+uuid
+non
+billetCode
+string
+non
+fromUserId
+uuid
+non
+toUserId
+uuid
+non
+toPhone
+string
+non
+toEmail
+string
+non
+nouveauBilletId
+uuid
+non
+nouveauCode
+string
+non
+inviteToken
+string
+non
+qrOrigineRevoque
+booléen
+non
+statut
+enum EN_ATTENTE | EFFECTUE | ANNULE | EXPIRE
+non
+transferredAt
+date-heure ISO-8601
+non
+createdAt
+date-heure ISO-8601
+non
+GET  /api/v1/transferts/invitation/{token}
+Succès HTTP : 200 · Accès : Public (pas de JWT)
+Paramètres
+Emplacement
+Nom
+Type
+Obligatoire
+chemin
+token
+invitation(String
+oui
+Réponse — objet InvitationTransfertResponse
+Champ
+Type
+Obligatoire
+Description
+transfertId
+uuid
+non
+toPhoneMasked
+string
+non
+offre
+string
+non
+statut
+string
+non
+POST  /api/v1/transferts/invitation/{token}/inscrire
+Inscription rapide du destinataire (téléphone figé)
+Succès HTTP : 201 · Accès : Public (pas de JWT) · Content-Type : application/json
+Paramètres
+Emplacement
+Nom
+Type
+Obligatoire
+chemin
+token
+string
+oui
+Corps JSON — InscrireTransfertDto
+Champ
+Type
+Obligatoire
+Description
+firstName
+string
+oui
+lastName
+string
+oui
+indicatif
+string
+oui
+password
+string
+oui
+confirmPassword
+string
+oui
+acceptCgv
+booléen
+oui
+email
+string
+non
+Réponse — objet AuthResponse
+Champ
+Type
+Obligatoire
+Description
+token
+string
+non
+refreshToken
+string
+non
+mfaRequired
+booléen
+non
+otpRequired
+booléen
+non
+true après inscription client : le compte n'est actif qu'après POST /auth/otp/verify (ACTIVATION_COMPTE)
+GET  /api/v1/transferts/moi
+Mes transferts (envoyés et reçus)
+Succès HTTP : 200 · Accès : JWT obligatoire — en-tête Authorization: Bearer <token>
+Réponse — liste de objet TransfertResponse
+Champ
+Type
+Obligatoire
+Description
+id
+uuid
+non
+billetId
+uuid
+non
+billetCode
+string
+non
+fromUserId
+uuid
+non
+toUserId
+uuid
+non
+toPhone
+string
+non
+toEmail
+string
+non
+nouveauBilletId
+uuid
+non
+nouveauCode
+string
+non
+inviteToken
+string
+non
+qrOrigineRevoque
+booléen
+non
+statut
+enum EN_ATTENTE | EFFECTUE | ANNULE | EXPIRE
+non
+transferredAt
+date-heure ISO-8601
+non
+createdAt
+date-heure ISO-8601
+non
+POST  /api/v1/transferts/{id}/annuler
+Annuler un transfert en attente
+Succès HTTP : 204 · Accès : JWT obligatoire — en-tête Authorization: Bearer <token>
+Paramètres
+Emplacement
+Nom
+Type
+Obligatoire
+chemin
+id
+uuid
+oui
+Réponse : pas de corps.
+POST  /api/v1/transferts/{id}/confirmer
+Accepter un transfert en attente
+Succès HTTP : 200 · Accès : JWT obligatoire — en-tête Authorization: Bearer <token>
+Paramètres
+Emplacement
+Nom
+Type
+Obligatoire
+chemin
+id
+uuid
+oui
+Réponse — objet TransfertResponse
+Champ
+Type
+Obligatoire
+Description
+id
+uuid
+non
+billetId
+uuid
+non
+billetCode
+string
+non
+fromUserId
+uuid
+non
+toUserId
+uuid
+non
+toPhone
+string
+non
+toEmail
+string
+non
+nouveauBilletId
+uuid
+non
+nouveauCode
+string
+non
+inviteToken
+string
+non
+qrOrigineRevoque
+booléen
+non
+statut
+enum EN_ATTENTE | EFFECTUE | ANNULE | EXPIRE
+non
+transferredAt
+date-heure ISO-8601
+non
+createdAt
+date-heure ISO-8601
+non
+6. Notifications et médias
+Processus
+Les notifications in-app se listent puis se marquent lues. Elles accompagnent paiement, transfert et messages de service.
+GET /media/{chemin} sert un visuel déjà enregistré (affiche, logo). L'upload de média n'est pas un geste acheteur : il est dans le contrat back-office. Le front affiche les chemins renvoyés par le catalogue (visualPath, logo, hero).
+Interfaces
+Index des routes de ce module
+Méthode
+Route
+Rôle
+POST
+/api/v1/media
+Uploader un fichier
+GET
+/api/v1/media/{*relativePath}
+Télécharger un fichier
+GET
+/api/v1/notifications
+Notifications de l'utilisateur
+POST
+/api/v1/notifications/{id}/lue
+Marquer une notification comme lue
+POST  /api/v1/media
+Uploader un fichier
+Succès HTTP : 200 · Accès : JWT obligatoire — en-tête Authorization: Bearer <token> · Content-Type : multipart/form-data
+Paramètres
+Emplacement
+Nom
+Type
+Obligatoire
+query
+file
+fichier
+oui
+Réponse — objet StoredFile
+Champ
+Type
+Obligatoire
+Description
+publicUrl
+string
+non
+relativePath
+string
+non
+GET  /api/v1/media/{*relativePath}
+Télécharger un fichier
+Succès HTTP : 200 · Accès : Public (pas de JWT)
+Paramètres
+Emplacement
+Nom
+Type
+Obligatoire
+chemin
+relativePath
+string
+oui
+Réponse : fichier binaire.
+GET  /api/v1/notifications
+Notifications de l'utilisateur
+Sans since : centre in-app. Avec since : delta de polling (mobile, contrôle).
+Succès HTTP : 200 · Accès : JWT obligatoire — en-tête Authorization: Bearer <token>
+Paramètres
+Emplacement
+Nom
+Type
+Obligatoire
+query
+since
+date-heure ISO-8601
+non
+Réponse — liste de objet InAppNotificationResponse
+Champ
+Type
+Obligatoire
+Description
+id
+uuid
+non
+titre
+string
+non
+corps
+string
+non
+priorite
+enum P1 | P2
+non
+topic
+string
+non
+lue
+booléen
+non
+createdAt
+date-heure ISO-8601
+non
+POST  /api/v1/notifications/{id}/lue
+Marquer une notification comme lue
+Succès HTTP : 204 · Accès : JWT obligatoire — en-tête Authorization: Bearer <token>
+Paramètres
+Emplacement
+Nom
+Type
+Obligatoire
+chemin
+id
+uuid
+oui
+Réponse : pas de corps.

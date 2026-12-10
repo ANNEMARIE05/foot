@@ -1,0 +1,1360 @@
+{
+  "info": {
+    "name": "NGTICKET - Front-office",
+    "description": "APIs du front-office NGTICKET : inscription et connexion client, compte, bénéficiaires, catalogue et hero, tarifs publics, panier, réservation de stock, commande, paiement, billets, transferts et notifications. Les requêtes publiques sont sans JWT. Les autres utilisent le jeton posé par Connexion.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{accessToken}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://10.136.18.124:8110"
+    },
+    {
+      "key": "accessToken",
+      "value": ""
+    },
+    {
+      "key": "refreshToken",
+      "value": ""
+    },
+    {
+      "key": "sessionKey",
+      "value": "sess-demo-ngticket"
+    },
+    {
+      "key": "id",
+      "value": ""
+    },
+    {
+      "key": "code",
+      "value": "123456"
+    },
+    {
+      "key": "token",
+      "value": ""
+    },
+    {
+      "key": "evenementId",
+      "value": ""
+    },
+    {
+      "key": "matchId",
+      "value": ""
+    },
+    {
+      "key": "categorieId",
+      "value": ""
+    },
+    {
+      "key": "siegeId",
+      "value": ""
+    },
+    {
+      "key": "panierId",
+      "value": ""
+    },
+    {
+      "key": "ligneId",
+      "value": ""
+    },
+    {
+      "key": "holdId",
+      "value": ""
+    },
+    {
+      "key": "commandeId",
+      "value": ""
+    },
+    {
+      "key": "paiementId",
+      "value": ""
+    },
+    {
+      "key": "billetId",
+      "value": ""
+    },
+    {
+      "key": "beneficiaireId",
+      "value": ""
+    },
+    {
+      "key": "transfertId",
+      "value": ""
+    },
+    {
+      "key": "phareId",
+      "value": ""
+    },
+    {
+      "key": "relativePath",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "Authentification",
+      "item": [
+        {
+          "name": "Connexion",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "description": "Connexion par e-mail ou téléphone + mot de passe.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\":\"client@example.com\",\"login\":\"client@example.com\",\"password\":\"Ticket#2026\",\"notificationToken\":\"\",\"sessionKey\":\"{{sessionKey}}\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function unwrap(json) { return json && json.data !== undefined ? json.data : json; }",
+                  "try {",
+                  "  const data = unwrap(pm.response.json());",
+                  "  if (data && data.token) pm.collectionVariables.set(\"accessToken\", data.token);",
+                  "  if (data && data.refreshToken) pm.collectionVariables.set(\"refreshToken\", data.refreshToken);",
+                  "} catch (e) {}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Inscription client",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/register",
+            "description": "Téléphone + mot de passe + CGV (profilId non requis pour un client). Compte CLIENT inactif jusqu'à POST /auth/otp/verify (ACTIVATION_COMPTE).",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\":\"client@example.com\",\"phone\":\"0707070707\",\"indicatif\":\"+225\",\"password\":\"Ticket#2026\",\"confirmPassword\":\"Ticket#2026\",\"firstName\":\"Awa\",\"lastName\":\"Kone\",\"acceptCgv\":true}"
+            }
+          }
+        },
+        {
+          "name": "Renouveler l'access token",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/refresh",
+            "description": "Renouveler l'access token",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"token\":\"{{refreshToken}}\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function unwrap(json) { return json && json.data !== undefined ? json.data : json; }",
+                  "try {",
+                  "  const data = unwrap(pm.response.json());",
+                  "  if (data && data.token) pm.collectionVariables.set(\"accessToken\", data.token);",
+                  "  if (data && data.refreshToken) pm.collectionVariables.set(\"refreshToken\", data.refreshToken);",
+                  "} catch (e) {}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Vérifier l'access token",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/auth/verify",
+            "description": "Vérifier l'access token"
+          }
+        },
+        {
+          "name": "Utilisateur courant",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/auth/me",
+            "description": "Utilisateur courant"
+          }
+        },
+        {
+          "name": "Révoquer la session",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/auth/logout",
+            "description": "Révoquer la session"
+          }
+        },
+        {
+          "name": "Demander un OTP",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/otp",
+            "description": "Demander un OTP (AUTHENTIFICATION, ACTIVATION_COMPTE, REINITIALISATION_MOT_PASSE, CHANGEMENT_TELEPHONE)",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"login\":\"0707070707\",\"email\":\"client@example.com\",\"phone\":\"0707070707\",\"purpose\":\"ACTIVATION_COMPTE\"}"
+            }
+          }
+        },
+        {
+          "name": "Vérifier un OTP",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/otp/verify",
+            "description": "Vérifier un code OTP à 6 chiffres",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"login\":\"0707070707\",\"email\":\"client@example.com\",\"phone\":\"0707070707\",\"code\":\"{{code}}\",\"purpose\":\"ACTIVATION_COMPTE\",\"sessionKey\":\"{{sessionKey}}\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function unwrap(json) { return json && json.data !== undefined ? json.data : json; }",
+                  "try {",
+                  "  const data = unwrap(pm.response.json());",
+                  "  if (data && data.token) pm.collectionVariables.set(\"accessToken\", data.token);",
+                  "  if (data && data.refreshToken) pm.collectionVariables.set(\"refreshToken\", data.refreshToken);",
+                  "} catch (e) {}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Réinitialiser le mot de passe après OTP",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/reset-password",
+            "description": "Réinitialiser le mot de passe après OTP (code 6 chiffres)",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"password\":\"Ticket#2026\",\"passwordConfirm\":\"Ticket#2026\",\"login\":\"0707070707\",\"email\":\"client@example.com\",\"phone\":\"0707070707\",\"code\":\"{{code}}\"}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Utilisateurs",
+      "item": [
+        {
+          "name": "Inscription publique",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/users/clients",
+            "description": "Alias de POST /auth/register. Téléphone, mot de passe, prénom, nom et CGV obligatoires (profilId non requis). Compte inactif jusqu'à OTP ACTIVATION_COMPTE.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\":\"client@example.com\",\"phone\":\"0707070707\",\"indicatif\":\"+225\",\"password\":\"Ticket#2026\",\"confirmPassword\":\"Ticket#2026\",\"firstName\":\"Awa\",\"lastName\":\"Kone\",\"acceptCgv\":true}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Compte",
+      "item": [
+        {
+          "name": "Mon profil",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/compte/moi",
+            "description": "Fiche civile + e-mail + téléphone du JWT courant."
+          }
+        },
+        {
+          "name": "Mettre à jour mon profil",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/compte/moi",
+            "description": "E-mail et fiche civile. Le téléphone exige POST /moi/telephone/otp puis PUT /moi/telephone.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\":\"client@example.com\",\"firstname\":\"Awa\",\"lastname\":\"Kone\",\"bio\":\"Supporter\",\"location\":\"Abidjan\",\"birthdate\":\"1998-10-15\"}"
+            }
+          }
+        },
+        {
+          "name": "Mettre à jour mon profil (multipart + photo) (fichier)",
+          "request": {
+            "method": "PUT",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/compte/moi",
+            "description": "Mettre à jour mon profil (multipart + photo)",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "data",
+                  "value": "{\"email\":\"client@example.com\",\"firstname\":\"Awa\",\"lastname\":\"Kone\",\"bio\":\"Supporter\",\"location\":\"Abidjan\",\"birthdate\":\"1998-10-15\"}",
+                  "type": "text"
+                },
+                {
+                  "key": "profilePicture",
+                  "type": "file",
+                  "src": ""
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Demander un OTP pour changer de téléphone",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/compte/moi/telephone/otp",
+            "description": "Le code est envoyé par SMS sur le numéro actuel. Le nouveau numéro est mémorisé 15 min.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"nouveauTelephone\":\"0707070707\",\"indicatif\":\"+225\"}"
+            }
+          }
+        },
+        {
+          "name": "Confirmer le nouveau téléphone",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/compte/moi/telephone",
+            "description": "Vérifie l'OTP du téléphone actuel puis remplace le numéro du compte.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"nouveauTelephone\":\"0707070707\",\"indicatif\":\"+225\",\"code\":\"{{code}}\"}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Médias",
+      "item": [
+        {
+          "name": "Télécharger un fichier",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/media/{{relativePath}}",
+            "description": "Télécharger un fichier",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Catalogue",
+      "item": [
+        {
+          "name": "Recherche unifiée (période, ville, catégorie, prix)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/catalogue",
+            "description": "Recherche unifiée (période, ville, catégorie, prix)",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Carousel hero — hors Standard, plafond 5, tri niveau / ordre / date la plus proche, bannière de repli",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/catalogue/hero?limit=5",
+            "description": "Carousel hero — hors Standard, plafond 5, tri niveau / ordre / date la plus proche, bannière de repli",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Statistique — impression d'une tuile hero",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/catalogue/hero/{{phareId}}/impression",
+            "description": "Statistique — impression d'une tuile hero"
+          }
+        },
+        {
+          "name": "Statistique — clic sur la tuile hero",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/catalogue/hero/{{phareId}}/clic-hero",
+            "description": "Statistique — clic sur la tuile hero"
+          }
+        },
+        {
+          "name": "Statistique — clic sur le CTA hero",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/catalogue/hero/{{phareId}}/clic-cta",
+            "description": "Statistique — clic sur le CTA hero"
+          }
+        },
+        {
+          "name": "Détail d'un événement publié + disponibilités agrégées",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/catalogue/evenements/{{id}}",
+            "description": "Détail d'un événement publié + disponibilités agrégées",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Détail d'un match publié + disponibilités agrégées",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/catalogue/matchs/{{id}}",
+            "description": "Détail d'un match publié + disponibilités agrégées",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Tarifs et quotas publics d'un événement publié",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/catalogue/evenements/{{id}}/tarifs",
+            "description": "Tarifs et quotas publics d'un événement publié",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Tarifs et quotas publics d'un match publié",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/catalogue/matchs/{{id}}/tarifs",
+            "description": "Tarifs et quotas publics d'un match publié",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Catégories de billets",
+      "item": [
+        {
+          "name": "Tarifs publics d'un événement publié (sans JWT)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/categories-billets/public/evenement/{{evenementId}}",
+            "description": "Tarifs publics d'un événement publié (sans JWT)",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Tarifs publics d'un match publié (sans JWT)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/categories-billets/public/match/{{matchId}}",
+            "description": "Tarifs publics d'un match publié (sans JWT)",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "GET /api/v1/categories-billets/public/{id}",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/categories-billets/public/{{id}}",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "GET /api/v1/categories-billets/public/{id}/quota",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/categories-billets/public/{{id}}/quota",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Bénéficiaires",
+      "item": [
+        {
+          "name": "Ajouter un bénéficiaire",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/beneficiaires",
+            "description": "Maximum 20 fiches. Un seul favori par compte.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"firstname\":\"Awa\",\"lastname\":\"Kone\",\"phone\":\"0707070707\",\"indicatif\":\"+225\",\"email\":\"client@example.com\",\"favori\":true}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function unwrap(json) { return json && json.data !== undefined ? json.data : json; }",
+                  "try {",
+                  "  const data = unwrap(pm.response.json());",
+                  "  if (data && data.id) {",
+                  "    pm.collectionVariables.set('beneficiaireId', data.id);",
+                  "    pm.collectionVariables.set('id', data.id);",
+                  "  }",
+                  "} catch (e) {}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Lister mes bénéficiaires",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/beneficiaires",
+            "description": "Lister mes bénéficiaires"
+          }
+        },
+        {
+          "name": "Détail d'un bénéficiaire",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/beneficiaires/{{beneficiaireId}}",
+            "description": "Détail d'un bénéficiaire"
+          }
+        },
+        {
+          "name": "Mettre à jour un bénéficiaire",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/beneficiaires/{{beneficiaireId}}",
+            "description": "Mettre à jour un bénéficiaire",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"firstname\":\"Awa\",\"lastname\":\"Kone\",\"phone\":\"0707070707\",\"indicatif\":\"+225\",\"email\":\"client@example.com\",\"favori\":true}"
+            }
+          }
+        },
+        {
+          "name": "Supprimer un bénéficiaire",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/beneficiaires/{{beneficiaireId}}",
+            "description": "Supprimer un bénéficiaire"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Paniers",
+      "item": [
+        {
+          "name": "Créer ou reprendre un panier (JWT et/ou session anonyme)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Session-Key",
+                "value": "{{sessionKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/paniers",
+            "description": "Créer ou reprendre un panier (JWT et/ou session anonyme)",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"sessionKey\":\"{{sessionKey}}\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function unwrap(json) { return json && json.data !== undefined ? json.data : json; }",
+                  "try {",
+                  "  const data = unwrap(pm.response.json());",
+                  "  if (data && data.id) {",
+                  "    pm.collectionVariables.set('panierId', data.id);",
+                  "    pm.collectionVariables.set('id', data.id);",
+                  "  }",
+                  "} catch (e) {}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Panier actif du compte connecté",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Session-Key",
+                "value": "{{sessionKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/paniers/moi",
+            "description": "Panier actif du compte connecté (requiert le JWT)"
+          }
+        },
+        {
+          "name": "Panier actif d'une session anonyme",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Session-Key",
+                "value": "{{sessionKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/paniers/session/{{sessionKey}}",
+            "description": "Panier actif d'une session anonyme",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Lire un panier (JWT ou X-Session-Key)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Session-Key",
+                "value": "{{sessionKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/paniers/{{panierId}}",
+            "description": "Lire un panier (JWT ou X-Session-Key)"
+          }
+        },
+        {
+          "name": "Fusionner le panier anonyme dans le compte (après login)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Session-Key",
+                "value": "{{sessionKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/paniers/merge",
+            "description": "Fusionner le panier anonyme dans le compte (après login, requiert le JWT)",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"sessionKey\":\"{{sessionKey}}\"}"
+            }
+          }
+        },
+        {
+          "name": "Ajouter une ligne (hold atomique + plafond anti-revente)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Session-Key",
+                "value": "{{sessionKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/paniers/{{panierId}}/lignes",
+            "description": "Ajouter une ligne (hold atomique + plafond anti-revente). siegeId est optionnel (uniquement en placement numéroté).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"categorieId\":\"{{categorieId}}\",\"quantite\":1,\"porteurType\":\"MOI\",\"porteurNom\":\"Kone\",\"porteurPhone\":\"+2250707070707\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function unwrap(json) { return json && json.data !== undefined ? json.data : json; }",
+                  "try {",
+                  "  const data = unwrap(pm.response.json());",
+                  "  if (data && Array.isArray(data.lignes) && data.lignes.length > 0) {",
+                  "    pm.collectionVariables.set('ligneId', data.lignes[data.lignes.length - 1].id);",
+                  "  }",
+                  "} catch (e) {}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Modifier la quantité (jauge libre uniquement)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Session-Key",
+                "value": "{{sessionKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/paniers/{{panierId}}/lignes/{{ligneId}}",
+            "description": "Modifier la quantité (jauge libre uniquement)",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"quantite\":1}"
+            }
+          }
+        },
+        {
+          "name": "Retirer une ligne et libérer le hold",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-Session-Key",
+                "value": "{{sessionKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/paniers/{{panierId}}/lignes/{{ligneId}}",
+            "description": "Retirer une ligne et libérer le hold"
+          }
+        },
+        {
+          "name": "Nommer le porteur (MOI = acheteur, TIERS = nom + téléphone)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Session-Key",
+                "value": "{{sessionKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/paniers/{{panierId}}/lignes/{{ligneId}}/porteur",
+            "description": "Nommer le porteur (MOI = acheteur, TIERS = nom + téléphone)",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"type\":\"MOI\",\"nom\":\"Kone\",\"phone\":\"+2250707070707\"}"
+            }
+          }
+        },
+        {
+          "name": "Recalculer les frais de service et relancer le TTL",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Session-Key",
+                "value": "{{sessionKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/paniers/{{panierId}}/recalculer",
+            "description": "Recalculer les frais de service et relancer le TTL"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Réservations de stock",
+      "item": [
+        {
+          "name": "Hold atomique (verrou Redis + transaction PostgreSQL). 409 + équivalents si conflit.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/holds",
+            "description": "Hold atomique (verrou Redis + transaction PostgreSQL). 409 + équivalents si conflit.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"panierId\":\"{{panierId}}\",\"categorieId\":\"{{categorieId}}\",\"quantite\":1}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function unwrap(json) { return json && json.data !== undefined ? json.data : json; }",
+                  "try {",
+                  "  const data = unwrap(pm.response.json());",
+                  "  if (data && data.id) {",
+                  "    pm.collectionVariables.set('holdId', data.id);",
+                  "    pm.collectionVariables.set('id', data.id);",
+                  "  }",
+                  "} catch (e) {}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Places équivalentes (même tribune, sièges libres, proximité)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/holds/equivalents?categorieId={{categorieId}}&siegeId={{siegeId}}",
+            "description": "Places équivalentes (même tribune, sièges libres, proximité)",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Lire un hold",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/holds/{{holdId}}",
+            "description": "Lire un hold"
+          }
+        },
+        {
+          "name": "Libérer un hold actif",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/holds/{{holdId}}",
+            "description": "Libérer un hold actif"
+          }
+        },
+        {
+          "name": "Consommer un hold (checkout)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/holds/{{holdId}}/consommer",
+            "description": "Consommer un hold (checkout)"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Commandes",
+      "item": [
+        {
+          "name": "Checkout — fige le panier en commande EN_ATTENTE",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/commandes",
+            "description": "Checkout — fige le panier en commande EN_ATTENTE",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"panierId\":\"{{panierId}}\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function unwrap(json) { return json && json.data !== undefined ? json.data : json; }",
+                  "try {",
+                  "  const data = unwrap(pm.response.json());",
+                  "  if (data && data.id) {",
+                  "    pm.collectionVariables.set('commandeId', data.id);",
+                  "    pm.collectionVariables.set('id', data.id);",
+                  "  }",
+                  "} catch (e) {}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Mes commandes",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/commandes/moi",
+            "description": "Mes commandes"
+          }
+        },
+        {
+          "name": "Détail d'une commande",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/commandes/{{commandeId}}",
+            "description": "Détail d'une commande"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Paiements",
+      "item": [
+        {
+          "name": "Initier un paiement NGSER — retourne paymentUrl à ouvrir (profil dev : paiement simulé, statut REUSSI immédiat)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/paiements",
+            "description": "Initier un paiement NGSER — retourne paymentUrl à ouvrir (profil dev : paiement simulé, statut REUSSI immédiat)",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"commandeId\":\"{{commandeId}}\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function unwrap(json) { return json && json.data !== undefined ? json.data : json; }",
+                  "try {",
+                  "  const data = unwrap(pm.response.json());",
+                  "  if (data && data.id) {",
+                  "    pm.collectionVariables.set('paiementId', data.id);",
+                  "    pm.collectionVariables.set('id', data.id);",
+                  "  }",
+                  "} catch (e) {}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Statut d'un paiement (polling client)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/paiements/{{paiementId}}",
+            "description": "Statut d'un paiement (polling client)"
+          }
+        },
+        {
+          "name": "Interroger la gateway (check_payment_status) si l'IPN n'est pas arrivée",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/paiements/{{paiementId}}/rafraichir",
+            "description": "Interroger la gateway (check_payment_status) si l'IPN n'est pas arrivée"
+          }
+        },
+        {
+          "name": "IPN Gateway Monétique (autoritaire, toujours HTTP 200)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/paiements/ngser/ipn",
+            "description": "IPN Gateway Monétique (autoritaire, toujours HTTP 200)",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "PDT — retour navigateur après paiement (ne pas faire foi seul)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/paiements/ngser/return",
+            "description": "PDT — retour navigateur après paiement (ne pas faire foi seul)",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "PDT — retour navigateur après paiement (ne pas faire foi seul) (2)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/paiements/ngser/return",
+            "description": "PDT — retour navigateur après paiement (ne pas faire foi seul)",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Billets",
+      "item": [
+        {
+          "name": "Clé publique Ed25519 des QR (contrôle d'accès)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/billets/qr-public-key",
+            "description": "Clé publique Ed25519 des QR (contrôle d'accès)",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Mes billets",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/billets/moi?statut=ACTIF",
+            "description": "Mes billets"
+          }
+        },
+        {
+          "name": "Détail d'un billet",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/billets/{{billetId}}",
+            "description": "Détail d'un billet"
+          }
+        },
+        {
+          "name": "QR dynamique + URL PDF signée",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/billets/{{billetId}}/qr",
+            "description": "Payload Ed25519 + jeton HMAC rotatif (rot/exp) + lien PDF A4 HMAC (pdfUrl/pdfExp)."
+          }
+        },
+        {
+          "name": "Télécharger le PDF A4 du billet",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/billets/{{billetId}}/pdf",
+            "description": "JWT propriétaire, ou query exp+sig (URL signée, sans JWT)."
+          }
+        },
+        {
+          "name": "Renvoyer le billet par e-mail / SMS",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/billets/{{billetId}}/renvoyer",
+            "description": "Renvoyer le billet par e-mail / SMS"
+          }
+        },
+        {
+          "name": "Demander un transfert nominatif (gratuit)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/billets/{{billetId}}/transferts",
+            "description": "Demander un transfert nominatif (gratuit)",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"toPhone\":\"+2250707070707\",\"toEmail\":\"client@example.com\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function unwrap(json) { return json && json.data !== undefined ? json.data : json; }",
+                  "try {",
+                  "  const data = unwrap(pm.response.json());",
+                  "  if (data && data.id) pm.collectionVariables.set('transfertId', data.id);",
+                  "  if (data && data.inviteToken) pm.collectionVariables.set('token', data.inviteToken);",
+                  "} catch (e) {}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Transferts",
+      "item": [
+        {
+          "name": "Mes transferts (envoyés et reçus)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/transferts/moi",
+            "description": "Mes transferts (envoyés et reçus)"
+          }
+        },
+        {
+          "name": "Accepter un transfert en attente",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/transferts/{{transfertId}}/confirmer",
+            "description": "Accepter un transfert en attente"
+          }
+        },
+        {
+          "name": "Annuler un transfert en attente",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/transferts/{{transfertId}}/annuler",
+            "description": "Annuler un transfert en attente"
+          }
+        },
+        {
+          "name": "GET /api/v1/transferts/invitation/{token}",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/transferts/invitation/{{token}}",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Inscription rapide du destinataire (téléphone figé)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/transferts/invitation/{{token}}/inscrire",
+            "description": "Inscription rapide du destinataire (téléphone figé)",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"firstName\":\"Awa\",\"lastName\":\"Kone\",\"indicatif\":\"+225\",\"password\":\"Ticket#2026\",\"confirmPassword\":\"Ticket#2026\",\"acceptCgv\":true,\"email\":\"client@example.com\"}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Notifications",
+      "item": [
+        {
+          "name": "Notifications de l'utilisateur",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/notifications",
+            "description": "Sans since : centre in-app. Avec since : delta de polling (mobile, contrôle)."
+          }
+        },
+        {
+          "name": "Marquer une notification comme lue",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/notifications/{{id}}/lue",
+            "description": "Marquer une notification comme lue"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Fenêtres de vente",
+      "item": [
+        {
+          "name": "Rejoindre la file d'attente (sessionKey)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/fenetres-vente/{{id}}/file-attente/rejoindre?sessionKey={{sessionKey}}",
+            "description": "Rejoindre la file d'attente (sessionKey)"
+          }
+        },
+        {
+          "name": "Position dans la file",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/fenetres-vente/{{id}}/file-attente/position?sessionKey={{sessionKey}}",
+            "description": "Position dans la file"
+          }
+        },
+        {
+          "name": "Statut file (position, taille, jeton d'admission)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/fenetres-vente/{{id}}/file-attente/statut?sessionKey={{sessionKey}}",
+            "description": "Statut file (position, taille, jeton d'admission)"
+          }
+        }
+      ]
+    }
+  ]
+}
+

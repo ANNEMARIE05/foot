@@ -1,0 +1,44 @@
+{
+  "name": "ngticket-front",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "predev": "node scripts/write-firebase-sw-config.cjs",
+    "prebuild": "node scripts/write-firebase-sw-config.cjs",
+    "dev": "next dev -p 3000",
+    "build": "next build",
+    "start": "next start -p 3000",
+    "lint": "next lint",
+    "test": "node scripts/test_api_contracts.mjs && node scripts/test_security_controls.mjs"
+  },
+  "dependencies": {
+    "clsx": "^2.1.1",
+    "firebase": "^11.10.0",
+    "lucide-react": "^1.16.0",
+    "next": "^15.5.28",
+    "qrcode": "^1.5.4",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "tailwind-merge": "^2.6.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.17.0",
+    "@types/qrcode": "^1.5.6",
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "autoprefixer": "^10.4.20",
+    "eslint": "^8.57.0",
+    "eslint-config-next": "^15.5.28",
+    "postcss": "^8.5.23",
+    "tailwindcss": "^3.4.14",
+    "typescript": "^5.6.3"
+  },
+  "overrides": {
+    "next": {
+      "postcss": "$postcss"
+    },
+    "source-map-js": "1.2.2",
+    "@grpc/grpc-js": "^1.14.0",
+    "undici": "^7.30.0"
+  }
+}
